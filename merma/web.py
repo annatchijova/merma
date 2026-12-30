@@ -57,6 +57,15 @@ MAX_BODY = 200 * 1024 * 1024  # grabaciones de video; streaming a disco: pendien
 SESSION_TTL = 8 * 3600
 OWNER = "duena"
 
+# /api/login es el único camino sin autenticar que escribe en la cadena
+# (token.issued). En un registro append-only eso es irreversible: sin tope,
+# un desconocido puede inflar el expediente con miles de entradas y degradarlo
+# como prueba sin falsificar nada. El contador vive en memoria, nunca en la
+# cadena, para no agregarle al problema que resuelve.
+LOGIN_WINDOW_S = 600
+LOGIN_MAX_PER_EMAIL = 3
+LOGIN_MAX_PER_CLIENT = 10
+
 
 class App:
     def __init__(self, store: Store, owner_token: str, mailer: access.Mailer,
@@ -68,6 +77,18 @@ class App:
         self.secure_cookie = secure_cookie
         # Sesiones: estado operativo, NO probatorio. Lo probatorio es token.redeemed.
         self.sessions: dict[str, tuple[str, float]] = {}
+        self.login_hits: dict[str, list[float]] = {}
+
+    def login_allowed(self, key: str, limit: int, now: float | None = None) -> bool:
+        """Ventana deslizante en memoria. Decide ANTES de tocar la cadena."""
+        now = now if now is not None else time.time()
+        hits = [t for t in self.login_hits.get(key, []) if now - t < LOGIN_WINDOW_S]
+        if len(hits) >= limit:
+            self.login_hits[key] = hits
+            return False
+        hits.append(now)
+        self.login_hits[key] = hits
+        return True
 
     def is_owner(self, auth_header: str | None) -> bool:
         if not auth_header or not auth_header.startswith("Bearer "):
@@ -184,8 +205,21 @@ def make_handler(app: App):
             try:
                 if u.path == "/api/login":
                     data = json.loads(self._body() or b"{}")
-                    access.request_link(app.store, OWNER, str(data.get("email", "")),
-                                        app.mailer, app.base_url)
+                    asked = str(data.get("email", ""))
+                    # El tope se aplica al mail pedido y al cliente. La
+                    # respuesta es la misma en los tres casos: conceder,
+                    # ignorar por no aprobado, o frenar por tope. Un 429
+                    # distinguible volvería a revelar qué mails existen.
+                    client = (self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+                              or self.client_address[0])
+                    ok_email = app.login_allowed(f"m:{asked.strip().lower()}",
+                                                 LOGIN_MAX_PER_EMAIL)
+                    ok_client = app.login_allowed(f"c:{client}", LOGIN_MAX_PER_CLIENT)
+                    if ok_email and ok_client:
+                        access.request_link(app.store, OWNER, asked,
+                                            app.mailer, app.base_url)
+                    else:
+                        time.sleep(access.LINK_FLOOR_S)
                     return self._json(202, {"ok": True, "msg": "Si el mail está aprobado, "
                                             "le llega un link de un solo uso."})
                 if not owner:

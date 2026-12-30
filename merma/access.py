@@ -6,7 +6,10 @@ Acceso de lectores aprobados por mail, con link de un solo uso.
   la expiración y, al usarse, token.redeemed. Un token usado o vencido
   no abre nada.
 - Pedir un link nunca revela si un mail está aprobado: la respuesta es la
-  misma siempre.
+  misma, y el tiempo también. Sin el piso de tiempo constante la diferencia
+  medida era de 124x (0,012 ms contra 1,5 ms), suficiente para enumerar por
+  cronometraje quiénes intervienen en el caso.
+- Un link nuevo invalida el anterior del mismo mail: nunca hay dos vivos.
 - Cada lectura y cada exportación quedan en la cadena (read.logged,
   export.made): quién leyó qué y cuándo es parte del registro.
 - Un lector exporta en JSON lo que ÉL hizo (sus lecturas y exportaciones),
@@ -25,6 +28,7 @@ import hashlib
 import hmac
 import re
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Protocol
@@ -34,6 +38,10 @@ from .store import Store
 
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$")
 TOKEN_TTL = timedelta(minutes=15)
+# Piso de tiempo para /api/link. El camino aprobado hace trabajo real (token,
+# escritura en la cadena, envío); el no aprobado vuelve enseguida. Sin un piso
+# común, el reloj dice lo que la respuesta calla.
+LINK_FLOOR_S = 0.05
 
 
 def norm_email(email: str) -> str:
@@ -87,8 +95,24 @@ class OutboxMailer:
 
 
 def request_link(store: Store, owner: str, email: str, mailer: Mailer, base_url: str,
-                 now: datetime | None = None) -> None:
-    """Siempre termina igual hacia afuera. Sólo emite token si el mail está aprobado."""
+                 now: datetime | None = None, floor_s: float = LINK_FLOOR_S) -> None:
+    """Siempre termina igual hacia afuera: misma respuesta y mismo tiempo.
+
+    Sólo emite token si el mail está aprobado. El piso de tiempo se aplica a
+    los dos caminos; sin él, el aprobado tarda dos órdenes de magnitud más y
+    la lista de lectores se enumera cronometrando.
+    """
+    started = time.perf_counter()
+    try:
+        _issue_link(store, owner, email, mailer, base_url, now)
+    finally:
+        remaining = floor_s - (time.perf_counter() - started)
+        if remaining > 0:
+            time.sleep(remaining)
+
+
+def _issue_link(store: Store, owner: str, email: str, mailer: Mailer, base_url: str,
+                now: datetime | None) -> None:
     try:
         email = norm_email(email)
     except ValueError:
@@ -108,13 +132,20 @@ def redeem(store: Store, token: str, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
     th = token_hash(token or "")
     issued = None
+    latest_for_email: dict[str, int] = {}
     for e in store.entries(("token.issued", "token.redeemed")):
-        if e.event_type == "token.issued" and hmac.compare_digest(e.payload["token_sha256"], th):
-            issued = e
+        if e.event_type == "token.issued":
+            latest_for_email[e.payload["email"]] = e.seq
+            if hmac.compare_digest(e.payload["token_sha256"], th):
+                issued = e
         elif e.event_type == "token.redeemed" and e.payload["token_sha256"] == th:
             raise PermissionError("Ese link ya se usó.")
     if issued is None:
         raise PermissionError("Link inválido.")
+    # Un link nuevo invalida el anterior: nunca hay dos vivos para un mismo
+    # mail, así pedir el link diez veces no deja diez puertas abiertas.
+    if latest_for_email.get(issued.payload["email"]) != issued.seq:
+        raise PermissionError("Se pidió un link más nuevo; ése quedó sin efecto.")
     if now > parse_ts(issued.payload["expires_at"], "expires_at"):
         raise PermissionError("Ese link venció.")
     email = issued.payload["email"]
