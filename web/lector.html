@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lectura</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<h1>Acceso de lectura</h1>
+<p class="estado">Cada lectura queda registrada en la cadena.</p>
+<form id="login"><label>Tu mail<input type="email" name="email" required></label><button>Pedir link</button></form>
+<p id="msg"></p>
+<button id="exportar" type="button">Exportar en JSON lo que hice</button>
+<h2>Viajes</h2><pre id="viajes"></pre>
+<h2>Índice del expediente</h2><pre id="indice"></pre>
+<script src="/static/lector.js"></script>
+</body></html>

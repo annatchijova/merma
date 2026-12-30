@@ -1,6 +1,7 @@
 # Esquema de eventos
 
-Borrador para revisar. Nada de esto está implementado todavía.
+Implementado y con pruebas, salvo donde se indique. Los nombres son los
+identificadores reales del código.
 
 Todo entra como evento encadenado. Nada se edita ni se borra: corregir es
 agregar un evento nuevo que apunta al anterior. El vocabulario es cerrado y el
@@ -11,39 +12,39 @@ categorías libres no es verificable por un tercero.
 
 | Campo | Qué es | Quién lo controla |
 |---|---|---|
-| `ocurrido_el` | fecha y hora declaradas del hecho | la titular |
-| `registrado_el` | reloj de la cadena al recibir | el servidor |
-| `fuente_del_dato` | cómo se conoce la fecha | declarado |
+| `planned_at` / `spent_at` | fecha y hora declaradas del hecho | la titular |
+| `received_at` | reloj de la cadena al recibir | el servidor |
+| `date_source` | cómo se conoce la fecha | declarado |
 
-`fuente_del_dato` ∈ `comprobante` · `mensaje` · `agenda` · `memoria`
+`date_source` ∈ `comprobante` · `mensaje` · `agenda` · `memoria`
 
 La cadena prueba **cuándo se registró**, nunca cuándo ocurrió. Para un hecho
 del 13 de noviembre cargado en diciembre, lo que sostiene la fecha es el
 comprobante del taxi o el mensaje de invitación, no el hash. El esquema lo dice
 en vez de dejar que se confunda.
 
-`retrospectivo` es derivado, no declarado: verdadero cuando hay distancia
-material entre `ocurrido_el` y `registrado_el`, con los días a la vista.
+`retrospective_days` es derivado, no declarado: los días transcurridos entre el
+hecho declarado y su registro, a la vista en cada entrada.
 
 ## Carga retrospectiva
 
 Todo lo del 13/11 hasta hoy entra en una sola sesión, con el mismo
-`registrado_el`. Un racimo de entradas selladas en la misma hora es, visto de
+`received_at`. Un racimo de entradas selladas en la misma hora es, visto de
 afuera, exactamente la forma de una fabricación. La respuesta no es
 disimularlo: es declararlo.
 
-- `carga_retrospectiva.abierta` — período que cubre, fuentes con que se
+- `backfill.opened` — período que cubre, fuentes con que se
   reconstruye, motivo.
-- `carga_retrospectiva.cerrada` — cantidad de eventos cargados.
+- `backfill.closed` — cantidad de eventos cargados.
 
 Las entradas de ese bloque quedan dentro del par. El racimo deja de ser una
 anomalía y pasa a ser un acto acotado y fechado.
 
 ## Atribución
 
-`atribucion` ∈ `transporte` · `miedo` · `salud` · `dinero` · `otro` ·
+`attribution` ∈ `transporte` · `miedo` · `salud` · `dinero` · `otro` ·
 `indeterminado`
-`confianza` ∈ `documentada` · `estimada`
+`confidence` ∈ `documentada` · `estimada`
 
 `indeterminado` es el valor por defecto y nunca se infiere. El sistema no
 completa una atribución que la titular no eligió.
@@ -55,40 +56,41 @@ una sola pregunta.
 
 ## Eventos
 
-**`medida.configurada`** — centro, radio en metros enteros (500 por defecto),
-`vigencia_desde`, `vigencia_hasta`, referencia a la resolución. Sin ventana
+**`measure.configured`** — centro, radio en metros enteros (500 por defecto),
+`valid_from`, `valid_until`, referencia a la resolución. Sin ventana
 temporal, un hecho podría quedar atribuido a una medida que ese día no regía.
 
-**`medida.analisis_registrado`** — salida sellada de `lineas_en_radio`: qué
+**`measure.analysis_recorded`** — *pendiente, no implementado.* Salida sellada de `lineas_en_radio`: qué
 líneas tienen traza dentro del radio, distancia mínima, tramo interior, y el
 SHA-256 y la vigencia declarada de cada fuente. Es un artefacto **independiente
 de la titular**: describe geometría publicada, no su conducta. Por eso va una
 vez y vale para todos los eventos, en lugar de registrar proximidad viaje por
 viaje, que sería fabricar el registro de los propios acercamientos.
 
-**`viaje.registrado`** — hora, medio, línea, interno, destino, foto opcional.
+**`trip.recorded`** — hora, medio, línea, interno, destino, foto opcional.
 
-**`evento_perdido.registrado`** — qué era, cuándo, dónde, atribución, y
-`testigo` opcional: quién puede confirmarlo. Un no-evento no deja rastro
+**`missed.recorded`** — qué era, cuándo, dónde, atribución, y
+`witness` opcional: quién puede confirmarlo. Un no-evento no deja rastro
 propio pero deja testigo, y ése es el elemento más fuerte que tiene.
 
-Cuando la atribución es `transporte`, el sistema cruza el destino contra las
-mismas trazas y deja asentado cuántas de las líneas que servían ese destino
-entran en el radio. **Si el cruce no da** —si había una línea limpia— lo dice,
-y la atribución honesta pasa a ser otra. El dato se computa, no se declara.
+*Pendiente:* cuando la atribución sea `transporte`, cruzar el destino contra las
+mismas trazas y dejar asentado cuántas de las líneas que servían ese destino
+entran en el radio. **Si el cruce no da** —si había una línea limpia— tiene que
+decirlo, y la atribución honesta pasa a ser otra. Hoy la atribución es sólo
+declarada; el cruce todavía no se computa.
 
-**`gasto.registrado`** — monto como texto decimal (nunca float), moneda,
-concepto, `pagado_por` (la titular o un tercero nombrado), comprobante
+**`expense.recorded`** — monto como texto decimal (nunca float), moneda,
+concepto, `paid_by` (la titular o un tercero nombrado), comprobante
 hasheado si lo hay. El gasto de un tercero se registra como tal: es
 cuantificable, lo corrobora quien pagó, y no expone a que discutan de quién
 era la plata.
 
-**`periodo.cerrado`** — parte negativo: "en este período no hubo nada que
+**`period.closed`** — parte negativo: "en este período no hubo nada que
 registrar", firmado y fechado. Sin esto, un día sin entradas es indistinguible
 de un día no cargado, y la serie entera queda expuesta a *"registró los días
 que le convenían"*. Convierte el silencio en una afirmación positiva.
 
-**`registro.corregido`** / **`registro.retirado`** — con motivo. La historia
+**`record.corrected`** / **`record.retracted`** — con motivo. La historia
 completa queda.
 
 ## Lo que el sistema no hace
@@ -102,3 +104,15 @@ completa queda.
   un supuesto.
 - No genera ningún evento por su cuenta. Eventos perdidos y gastos existen
   solo si la titular los carga, uno por uno.
+
+## Pendientes
+
+1. **Anclaje externo real.** `anchor.py` arma el pedido RFC 3161; falta elegir
+   TSA y correrlo a diario. Sin anclaje, nada prueba desde cuándo existe la
+   cadena, y el verificador lo avisa.
+2. **Cruce geométrico del destino** para los eventos perdidos atribuidos a
+   transporte.
+3. **Cifrado en reposo** de `blobs/` y la base.
+4. **Credencial de la dueña**: hoy es un Bearer en el navegador; debería ser
+   passkey.
+5. **Mail real**: hoy los links de lector se escriben a una carpeta.

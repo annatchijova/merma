@@ -6,3 +6,5 @@ blobs/
 *.bin
 clave*.bin
 .env
+/tmp/
+*.sqlite3

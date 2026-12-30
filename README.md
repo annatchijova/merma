@@ -49,9 +49,20 @@ permitido sin pedir nada. Usarlo para llevar registros propios, no. Ver
 
 ## Estado
 
-Esqueleto. El esquema de eventos está en
-[docs/ESQUEMA.md](docs/ESQUEMA.md) y es lo primero a revisar: define qué puede
-afirmar el sistema y qué no. No hay implementación todavía.
+Núcleo funcionando, **76 pruebas en verde**. Cadena SHA-256 sobre JSON
+canónico con HMAC, almacén append-only, adjuntos por contenido, exportación
+con verificador independiente, y la web local para cargar.
+
+Buena parte del núcleo viene de un esqueleto previo propio y se conservó tal
+cual. Lo que MERMA cambia es el registro de la medida, donde el default
+importaba más que el código: la atribución pasó de una casilla «vinculado a la
+medida» marcada por defecto a un vocabulario cerrado que arranca en
+`indeterminado` y que el verificador independiente comprueba.
+
+Falta el anclaje temporal externo, que es lo que prueba desde cuándo existe la
+cadena. Mientras no esté, el verificador lo dice en cada corrida. Ver los
+pendientes en [docs/ESQUEMA.md](docs/ESQUEMA.md) y el modelo de amenazas en
+[docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 Dato ya computado y sellado, desde
 [perimetro-reproducible](https://github.com/annatchijova/perimetro-reproducible):
