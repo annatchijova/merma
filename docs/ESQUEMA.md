@@ -107,12 +107,39 @@ completa queda.
 
 ## Pendientes
 
-1. **Anclaje externo real.** `anchor.py` arma el pedido RFC 3161; falta elegir
-   TSA y correrlo a diario. Sin anclaje, nada prueba desde cuándo existe la
-   cadena, y el verificador lo avisa.
+1. **Correr el anclaje a diario.** El anclaje RFC 3161 funciona de punta a
+   punta y está probado contra DigiCert, Sectigo, FreeTSA y la TSA de Bélgica;
+   falta decidir cada cuánto se ancla y automatizarlo. Mientras no haya un
+   anclaje, el verificador lo avisa en cada corrida.
 2. **Cruce geométrico del destino** para los eventos perdidos atribuidos a
    transporte.
 3. **Cifrado en reposo** de `blobs/` y la base.
 4. **Credencial de la dueña**: hoy es un Bearer en el navegador; debería ser
    passkey.
 5. **Mail real**: hoy los links de lector se escriben a una carpeta.
+
+## Anclaje temporal
+
+Responde la única objeción que la cadena no alcanza a contestar: el hash
+prueba que nadie editó, no desde cuándo existe. El `entry_hash` del head se
+manda a una autoridad de sellado RFC 3161, que devuelve un token firmado con
+su propia hora.
+
+Lo que se comprueba al registrarlo:
+
+- que el `messageImprint` del token sea exactamente el hash anclado, leído
+  del campo y no buscado como subcadena;
+- que declare SHA-256;
+- que el token responda al **nonce** que se envió. Sin esto el nonce es
+  decorativo y una respuesta vieja pasa.
+
+Lo que **no** se comprueba acá y queda dicho en el propio evento
+(`firma_validada_aqui: false`): la firma criptográfica de la TSA. Se valida
+aparte con `openssl ts -verify`. La hora se guarda rotulada
+`gen_time_declarado_por_la_tsa`, porque la afirma la autoridad y no esta
+máquina.
+
+El verificador independiente trae su propia copia transcrita del lector de
+tokens —si para dar la fecha hiciera falta el código de la app, no sería
+independiente— y reporta, por cada anclaje, desde cuándo existía ese hash y
+según quién.

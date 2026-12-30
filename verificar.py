@@ -89,6 +89,72 @@ def canonical_bytes(obj) -> bytes:
                       ensure_ascii=False, allow_nan=False).encode("utf-8")
 
 
+# --- lectura minima de un token RFC 3161 --------------------------------
+# Transcrito a proposito desde merma/anchor.py, igual que la forma canonica:
+# si para dar la fecha hiciera falta el codigo de la app, no seria una
+# verificacion independiente. La prueba test_verificador_coincide fija que
+# las dos copias lean lo mismo.
+
+TSTINFO_OID = bytes.fromhex("2a864886f70d0109100104")
+SHA256_OID = bytes.fromhex("608648016503040201")
+
+
+def _tlvs(buf, i=0, end=None):
+    end = len(buf) if end is None else end
+    while i < end:
+        tag = buf[i]
+        ln = buf[i + 1]
+        j = i + 2
+        if ln & 0x80:
+            k = ln & 0x7F
+            ln = int.from_bytes(buf[j:j + k], "big")
+            j += k
+        if j + ln > len(buf):
+            raise ValueError("DER truncado.")
+        yield tag, j, j + ln
+        i = j + ln
+
+
+def _find_tstinfo(buf, i=0, end=None, depth=0):
+    end = len(buf) if end is None else end
+    if depth > 12:
+        return None
+    for tag, s, e in _tlvs(buf, i, end):
+        if tag == 0x06 and buf[s:e] == TSTINFO_OID:
+            rest = list(_tlvs(buf, e, end))
+            if rest and rest[0][0] == 0xA0:
+                inner = list(_tlvs(buf, rest[0][1], rest[0][2]))
+                if inner and inner[0][0] == 0x04:
+                    return buf[inner[0][1]:inner[0][2]]
+        if tag & 0x20:
+            got = _find_tstinfo(buf, s, e, depth + 1)
+            if got is not None:
+                return got
+    return None
+
+
+def read_token(data):
+    """(digest sellado, genTime, nonce) o None si el token no es legible."""
+    try:
+        info = _find_tstinfo(data)
+        if info is None:
+            return None
+        outer = list(_tlvs(info))
+        f = list(_tlvs(info, outer[0][1], outer[0][2]))
+        imp = list(_tlvs(info, f[2][1], f[2][2]))
+        alg = list(_tlvs(info, imp[0][1], imp[0][2]))
+        nonce = None
+        for tag, a, b in f[5:]:
+            if tag == 0x02:
+                nonce = int.from_bytes(info[a:b], "big")
+        return {"digest": info[imp[1][1]:imp[1][2]].hex(),
+                "sha256": info[alg[0][1]:alg[0][2]] == SHA256_OID,
+                "gen_time": info[f[4][1]:f[4][2]].decode("ascii", "replace"),
+                "nonce": nonce}
+    except (ValueError, IndexError, KeyError):
+        return None
+
+
 def is_hex64(v) -> bool:
     return isinstance(v, str) and len(v) == 64 and all(c in "0123456789abcdef" for c in v)
 
@@ -222,6 +288,7 @@ def verify(bundle: dict, key: bytes | None = None, blobs: Path | None = None) ->
         errors.append("El head declarado no coincide con la última entrada.")
 
     blobs_checked = 0
+    stamped: list = []
     if blobs is not None:
         for item in entries:
             p = item.get("envelope", {}).get("payload") or {}
@@ -241,10 +308,22 @@ def verify(bundle: dict, key: bytes | None = None, blobs: Path | None = None) ->
                         and (item.get("envelope") or {}).get("event_type") == "anchor.recorded"
                         and p.get("method") == "rfc3161"):
                     anchored = p.get("anchored_hash")
+                    tok = read_token(data)
                     if not is_hex64(anchored):
                         errors.append(f"El anclaje {sha} declara un hash mal formado.")
-                    elif bytes.fromhex(anchored) not in data:
-                        errors.append(f"El token de anclaje {sha} no contiene el digest anclado.")
+                    elif tok is None:
+                        errors.append(f"El token de anclaje {sha} no es legible como RFC 3161.")
+                    elif tok["digest"] != anchored:
+                        errors.append(f"El token de anclaje {sha} sella otro digest.")
+                    elif not tok["sha256"]:
+                        errors.append(f"El token de anclaje {sha} no declara SHA-256.")
+                    else:
+                        declared = p.get("gen_time_declarado_por_la_tsa")
+                        if declared and declared != tok["gen_time"]:
+                            errors.append(f"El anclaje {sha} declara una hora distinta "
+                                          f"de la del token.")
+                        stamped.append((p.get("anchored_seq"), tok["gen_time"],
+                                        p.get("authority")))
     else:
         warnings.append("Sin --blobs: no se comprobaron los archivos.")
     if key is None:
@@ -255,8 +334,12 @@ def verify(bundle: dict, key: bytes | None = None, blobs: Path | None = None) ->
     if not anchors:
         warnings.append("Sin anclajes externos: nada prueba desde CUÁNDO existe esta cadena.")
     warnings.append("La firma de la TSA se valida aparte: openssl ts -verify (ver docs).")
+    for seq, gt, who in sorted(stamped):
+        warnings.append(f"Sellado: el hash del seq {seq} existia el {gt} segun {who} "
+                        f"(firma de la TSA no validada aqui: openssl ts -verify).")
     return {"ok": not errors, "entries": len(entries), "head": prev if entries else None,
             "blobs_checked": blobs_checked, "anchors": len(anchors),
+            "stamped": [{"seq": s_, "gen_time": g, "authority": a} for s_, g, a in sorted(stamped)],
             "errors": errors, "warnings": warnings}
 
 

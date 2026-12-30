@@ -87,6 +87,109 @@ def tsr_status(tsr: bytes) -> int:
     return int.from_bytes(tsr[a:b], "big")
 
 
+# --- lectura del TSTInfo ------------------------------------------------
+# El token prueba la fecha, pero si nadie lo lee la fecha no está en el
+# expediente: queda un blob que hay que abrir con openssl. Acá se extraen los
+# tres campos que importan y se comprueban contra lo que se pidió.
+
+TSTINFO_OID_DER = bytes.fromhex("060b2a864886f70d0109100104")  # id-ct-TSTInfo
+
+
+def iter_der(buf: bytes, i: int = 0, end: int | None = None):
+    """Recorre los TLV de un nivel: (tag, inicio, fin)."""
+    end = len(buf) if end is None else end
+    while i < end:
+        tag, s, e = read_tlv(buf, i)
+        yield tag, s, e
+        i = e
+
+
+def _find_tstinfo(buf: bytes) -> bytes:
+    """Busca el eContent del id-ct-TSTInfo, bajando por la estructura CMS."""
+    def walk(b: bytes, i: int, end: int, depth: int):
+        if depth > 12:
+            return None
+        for tag, s, e in iter_der(b, i, end):
+            if tag == 0x06 and b[s:e] == TSTINFO_OID_DER[2:]:
+                # El hermano siguiente es [0] EXPLICIT OCTET STRING con el TSTInfo.
+                rest = list(iter_der(b, e, end))
+                if rest and rest[0][0] == 0xA0:
+                    _, s0, e0 = rest[0]
+                    inner = list(iter_der(b, s0, e0))
+                    if inner and inner[0][0] == 0x04:
+                        _, s1, e1 = inner[0]
+                        return b[s1:e1]
+            if tag & 0x20:                      # constructed: seguir bajando
+                got = walk(b, s, e, depth + 1)
+                if got is not None:
+                    return got
+        return None
+
+    out = walk(buf, 0, len(buf), 0)
+    if out is None:
+        raise ValueError("El token no contiene un TSTInfo legible.")
+    return out
+
+
+def parse_tstinfo(tsr: bytes) -> dict[str, Any]:
+    """version, hash del messageImprint, serie, genTime y nonce del token."""
+    info = _find_tstinfo(tsr)
+    outer = list(iter_der(info))
+    if len(outer) != 1 or outer[0][0] != 0x30:
+        raise ValueError("TSTInfo no es un SEQUENCE.")
+    fields = list(iter_der(info, outer[0][1], outer[0][2]))
+    if len(fields) < 5 or fields[0][0] != 0x02:
+        raise ValueError("TSTInfo con forma inesperada.")
+    _, vs, ve = fields[0]
+    _, ps, pe = fields[1]
+    imp_tag, imp_s, imp_e = fields[2]
+    if imp_tag != 0x30:
+        raise ValueError("messageImprint ausente.")
+    imp = list(iter_der(info, imp_s, imp_e))
+    alg = list(iter_der(info, imp[0][1], imp[0][2]))
+    digest_tag, ds, de = imp[1]
+    if digest_tag != 0x04:
+        raise ValueError("El messageImprint no trae OCTET STRING.")
+    _, ss, se = fields[3]
+    gt_tag, gs, ge = fields[4]
+    if gt_tag != 0x18:
+        raise ValueError("genTime ausente.")
+    nonce = None
+    for tag, a, b in fields[5:]:
+        if tag == 0x02:                          # nonce (el único INTEGER suelto)
+            nonce = int.from_bytes(info[a:b], "big")
+    return {
+        "version": int.from_bytes(info[vs:ve], "big"),
+        "policy_oid_der": info[ps:pe].hex(),
+        "hash_algorithm_oid_der": info[alg[0][1]:alg[0][2]].hex() if alg else None,
+        "message_imprint": info[ds:de].hex(),
+        "serial": int.from_bytes(info[ss:se], "big"),
+        "gen_time": info[gs:ge].decode("ascii"),
+        "nonce": nonce,
+    }
+
+
+SHA256_OID_BARE = SHA256_OID_DER[2:].hex()
+
+
+def check_token(token: bytes, *, digest_hex: str, nonce: int | None) -> dict[str, Any]:
+    """Comprueba que el token responda a ESTE pedido, y devuelve lo leído.
+
+    No valida la firma de la TSA: eso se hace con `openssl ts -verify`, y está
+    declarado así en el informe. Lo que sí se comprueba es que el sello sea
+    por este digest, con SHA-256, y que conteste al nonce que se mandó: sin
+    esa última comprobación el nonce es decorativo y un token viejo pasa.
+    """
+    info = parse_tstinfo(token)
+    if info["message_imprint"] != digest_hex:
+        raise ValueError("El sello es de otro digest.")
+    if info["hash_algorithm_oid_der"] != SHA256_OID_BARE:
+        raise ValueError("El sello no declara SHA-256.")
+    if nonce is not None and info["nonce"] != nonce:
+        raise ValueError("El token no responde al nonce enviado (¿respuesta repetida?).")
+    return info
+
+
 def submit_rfc3161(tsa_url: str, digest: bytes, timeout: int = 30) -> tuple[bytes, int]:
     nonce = secrets.randbits(63)
     req = urllib.request.Request(tsa_url, data=build_tsq(digest, nonce),
@@ -101,17 +204,25 @@ def record_anchor(store: Store, owner: str, *, method: str, anchored_seq: int,
     target = next((e for e in store.entries() if e.seq == anchored_seq), None)
     if target is None or target.entry_hash != anchored_hash:
         raise ValueError("El hash anclado no es el de ese seq en la cadena.")
+    stamped: dict[str, Any] = {}
     if method == "rfc3161":
         st = tsr_status(token)
         if st not in (0, 1):
             raise ValueError(f"La TSA rechazó el pedido (PKIStatus {st}).")
-        if bytes.fromhex(anchored_hash) not in token:
-            raise ValueError("El token no contiene el digest anclado.")
+        info = check_token(token, digest_hex=anchored_hash, nonce=nonce)
+        # La hora la afirma la TSA, no esta máquina: por eso va rotulada.
+        stamped = {
+            "gen_time_declarado_por_la_tsa": info["gen_time"],
+            "serial": str(info["serial"]),
+            "policy_oid_der": info["policy_oid_der"],
+            "firma_validada_aqui": False,
+        }
     tsha = store.put_blob(token)
     return store.append("anchor.recorded", owner, {
         "method": method, "anchored_seq": anchored_seq, "anchored_hash": anchored_hash,
         "token_sha256": tsha, "authority": authority,
         "nonce": str(nonce) if nonce is not None else None,
+        **stamped,
     })
 
 

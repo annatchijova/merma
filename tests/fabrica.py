@@ -81,12 +81,31 @@ def pdf(pages: int = 3) -> bytes:
     return b"%PDF-1.4\n1 0 obj<</Type /Pages /Count 3>>endobj\n" + objs + b"%%EOF\n"
 
 
-def tsr_falso(digest: bytes) -> bytes:
-    """TimeStampResp con PKIStatus 0 que contiene el digest. NO es una firma real."""
-    from merma.anchor import _tlv
-    status = _tlv(0x30, _tlv(0x02, b"\x00"))
-    token = _tlv(0x30, _tlv(0x04, digest))
-    return _tlv(0x30, status + token)
+def tsr_falso(digest: bytes, nonce: int | None = None, gen_time: str = "20261230142940Z") -> bytes:
+    """TimeStampResp sintético con un TSTInfo real adentro.
+
+    No lleva firma: sirve para ejercitar el parser y las comprobaciones de
+    digest y nonce, no para simular una TSA. La firma se valida aparte con
+    openssl, y el código lo declara así.
+    """
+    from merma.anchor import SHA256_OID_DER, TSTINFO_OID_DER, _der_int, _tlv
+
+    alg = _tlv(0x30, SHA256_OID_DER + b"\x05\x00")
+    imprint = _tlv(0x30, alg + _tlv(0x04, digest))
+    policy = bytes.fromhex("06062b0601040101")
+    tstinfo_body = (_der_int(1) + policy + imprint + _der_int(7)
+                    + _tlv(0x18, gen_time.encode("ascii")))
+    if nonce is not None:
+        tstinfo_body += _der_int(nonce)
+    tstinfo = _tlv(0x30, tstinfo_body)
+
+    # encapContentInfo: id-ct-TSTInfo + [0] EXPLICIT OCTET STRING
+    encap = _tlv(0x30, TSTINFO_OID_DER + _tlv(0xA0, _tlv(0x04, tstinfo)))
+    signed_data = _tlv(0x30, _der_int(3) + _tlv(0x31, b"") + encap)
+    content_info = _tlv(0x30, bytes.fromhex("06092a864886f70d010702")
+                        + _tlv(0xA0, signed_data))
+    status = _tlv(0x30, _der_int(0))
+    return _tlv(0x30, status + content_info)
 
 
 class TranscriptorFalso:
