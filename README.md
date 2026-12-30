@@ -1,0 +1,73 @@
+# MERMA
+
+**Registro verificable de lo que una medida restrictiva hace perder.**
+
+En gastronomía, la merma es lo que se pierde y que casi nadie cuenta: el
+recorte de cada ingrediente, lo que se cae en el servicio. Sumada, decide si un
+plato da pérdida. Acá es lo mismo con una medida judicial: cada evento al que
+no se fue, cada desvío, cada taxi que pagó otro. Por separado no parecen nada.
+Contados, son el costo real.
+
+## El problema
+
+Cuando una medida restrictiva afecta la vida diaria de alguien, el costo se
+reclama de memoria: *"no pude ir a casi nada"*. Esa frase no se puede verificar
+ni cuantificar, y la primera pregunta de la contraparte —*"¿y no será que
+usted casi no sale igual?"*— la desarma entera.
+
+MERMA invierte eso. Cada hecho entra con su atribución explícita y separada:
+transporte, miedo, salud, dinero, otro, **indeterminado**. El informe dice *"de
+40 eventos, 12 atribuibles a transporte, 23 a miedo, 5 indeterminados"*. Dice
+menos, y por eso resiste.
+
+## El problema de fondo
+
+Quien lleva el registro es también parte interesada. La primera objeción nunca
+va a ser sobre un viaje: va a ser **"esto se pudo escribir después"**.
+
+| Objeción | Qué la contesta | Qué NO prueba |
+|---|---|---|
+| "Editaron una entrada" | Cadena SHA-256 sobre JSON canónico | Nada sobre si lo declarado es cierto |
+| "Rehicieron la cadena entera" | HMAC con clave separada de los datos | Si la clave se filtró; para eso está el anclaje |
+| "Esto no existía en esa fecha" | Anclaje externo del head (RFC 3161) | Sólo que el hash existía entonces |
+| "La hora la puso usted" | Tres tiempos separados y visibles | El reloj del dispositivo; sólo muestra coherencia |
+| "Cargó los días que le convenían" | Parte negativo firmado por período | Lo que no se registró nunca |
+| "Infló lo que perdió" | Atribución de vocabulario cerrado, verificable | Que lo declarado sea cierto |
+| "No pudo ir por otra cosa" | Cruce geométrico del destino contra las trazas | La intención de nadie |
+
+## Por qué el código es público
+
+Un registro que se presenta como prueba tiene que poder revisarse sin pedirle
+permiso a quien lo lleva. Si el verificador fuera una caja negra, la objeción
+*"usted hizo el programa que la avala"* no tendría respuesta. Acá cualquiera
+—perito, juzgado, contraparte— lee el código, corre el verificador sobre una
+exportación y comprueba por su cuenta.
+
+**Visible no es libre.** Leer, auditar y ejecutar para verificar está
+permitido sin pedir nada. Usarlo para llevar registros propios, no. Ver
+[LICENSE](LICENSE).
+
+## Estado
+
+Esqueleto. El esquema de eventos está en
+[docs/ESQUEMA.md](docs/ESQUEMA.md) y es lo primero a revisar: define qué puede
+afirmar el sistema y qué no. No hay implementación todavía.
+
+Dato ya computado y sellado, desde
+[perimetro-reproducible](https://github.com/annatchijova/perimetro-reproducible):
+para un radio de 500 m, **26 designaciones de línea** tienen traza adentro,
+diez de ellas a **1 metro**. Tres de esas designaciones (5, 8 y 86) comparten
+entre el 96% y el 100% del corredor, porque las fuentes oficiales son
+anteriores a su fusión: el informe cuenta designaciones y corredores por
+separado, en vez de elegir el número que más conviene.
+
+## Datos de terceros
+
+Procesa datos abiertos cuya atribución es obligatoria y sobrevive al carácter
+propietario del software. Ver [ATRIBUCION.md](ATRIBUCION.md).
+
+## Lo que no es
+
+No da asesoramiento legal, no interpreta resoluciones judiciales y no
+establece hechos. Registra declaraciones, prueba su integridad y dice cuándo
+fueron registradas. Lo que significan lo decide quien lee.

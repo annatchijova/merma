@@ -1,0 +1,54 @@
+Copyright (c) 2026 Anna Tchijova. Todos los derechos reservados.
+
+MERMA es software propietario de código visible. El código es público para que
+pueda ser leído, auditado y ejecutado con fines de verificación: un registro
+que se presenta como prueba tiene que poder revisarse sin pedirle permiso a
+quien lo lleva. Visible no significa libre.
+
+1. PERMITIDO, SIN NECESIDAD DE AUTORIZACIÓN PREVIA
+
+   a) Leer, examinar, estudiar y comentar públicamente este código, incluida
+      la publicación de informes de auditoría o de seguridad sobre él.
+
+   b) Ejecutar este software con el fin de verificar la integridad o la
+      procedencia de un registro, exportación o informe emitido por la
+      titular, o de comprobar que el programa hace lo que dice hacer.
+
+   c) Ejecutar y redistribuir de manera independiente el verificador
+      (`verificar.py` y los archivos necesarios para que funcione), con esta
+      misma licencia, para que cualquiera pueda comprobar una exportación sin
+      depender de este repositorio ni de la titular.
+
+   c) alcanza expresamente a peritos, tribunales, contrapartes procesales,
+   organismos públicos e investigadores de seguridad.
+
+2. NO PERMITIDO SIN LICENCIA ESCRITA
+
+   a) Usar este software para llevar registros propios o de terceros.
+   b) Usarlo con fines comerciales, internos o de producción.
+   c) Copiar, publicar, distribuir o sublicenciar el software, salvo el
+      verificador según 1.c).
+   d) Modificarlo o crear obras derivadas.
+   e) Entrenar modelos de aprendizaje automático con este código.
+
+3. ALCANCE
+
+   El acceso público a este repositorio no transfiere derecho alguno sobre el
+   software ni sobre los datos que contenga. La exhibición de informes o
+   exportaciones ante un tribunal, organismo público o contraparte procesal no
+   constituye renuncia a ninguno de estos derechos, y la facultad de auditar
+   otorgada en 1) no implica facultad de usar.
+
+   Para solicitar una licencia de uso: anna.tchijova@gmail.com
+
+4. DATOS DE TERCEROS
+
+   Este software procesa conjuntos de datos abiertos cuyas licencias son
+   independientes de ésta y se mantienen vigentes con independencia del
+   carácter propietario del software. Ver ATRIBUCION.md.
+
+5. SIN GARANTÍA
+
+   El software se provee "tal cual", sin garantía de ningún tipo. No produce
+   asesoramiento legal, no interpreta resoluciones judiciales y no establece
+   hechos: registra declaraciones y prueba su integridad. Ver README.md.
