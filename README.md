@@ -73,6 +73,18 @@ y a qué distancia mínima. Cuenta designaciones y corredores por separado, en
 vez de elegir el número que más conviene. MERMA todavía no lo incorpora a la
 cadena.
 
+## Verificar una exportación
+
+Con Python, sin instalar nada: `python3 verificar.py bundle.json`. O con la
+imagen publicada, que contiene solo el verificador y corre sin red:
+
+```
+docker run --rm --network none -v "$PWD:/paquete:ro" ghcr.io/annatchijova/merma bundle.json
+```
+
+Se corre desde la carpeta de la exportación, que tiene que ser legible para
+otros usuarios. Devuelve 0 si verifica y 1 si falla.
+
 ## Datos de terceros
 
 Procesa datos abiertos cuya atribución es obligatoria y sobrevive al carácter
