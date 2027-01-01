@@ -122,8 +122,9 @@ completa queda.
 
 1. **Correr el anclaje a diario.** El anclaje RFC 3161 funciona de punta a
    punta y está probado contra DigiCert, Sectigo, FreeTSA y la TSA de Bélgica;
-   falta decidir cada cuánto se ancla y automatizarlo. Mientras no haya un
-   anclaje, el verificador lo avisa en cada corrida.
+   `python3 -m merma.anchor --data CARPETA` hace una corrida. Falta
+   programarla donde viva el registro. Mientras no haya un anclaje, el
+   verificador lo avisa en cada corrida.
 2. **Cruce geométrico del destino** para los eventos perdidos atribuidos a
    transporte.
 3. **Cifrado en reposo** de `blobs/` y la base.
@@ -148,7 +149,15 @@ Lo que se comprueba al registrarlo:
 
 Lo que **no** se comprueba acá y queda dicho en el propio evento
 (`firma_validada_aqui: false`): la firma criptográfica de la TSA. Se valida
-aparte con `openssl ts -verify`. La hora se guarda rotulada
+aparte, con el hash anclado y el archivo del token (`token_sha256`):
+
+```
+openssl ts -verify -digest HASH_ANCLADO -in blobs/aa/TOKEN_SHA256 \
+    -CAfile /etc/ssl/certs/ca-certificates.crt
+```
+
+Con DigiCert y Sectigo alcanza el almacén de certificados del sistema;
+FreeTSA necesita su propio `cacert.pem`. La hora se guarda rotulada
 `gen_time_declarado_por_la_tsa`, porque la afirma la autoridad y no esta
 máquina.
 

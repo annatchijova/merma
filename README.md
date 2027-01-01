@@ -49,7 +49,7 @@ permitido sin pedir nada. Usarlo para llevar registros propios, no. Ver
 
 ## Estado
 
-Núcleo funcionando, **109 pruebas en verde**. Cadena SHA-256 sobre JSON
+Núcleo funcionando, **112 pruebas en verde**. Cadena SHA-256 sobre JSON
 canónico con HMAC, almacén append-only, adjuntos por contenido, exportación
 con verificador independiente, anclaje externo RFC 3161, y la web local para
 cargar, con cola para cuando no hay señal.
@@ -61,7 +61,7 @@ medida» marcada por defecto a un vocabulario cerrado que arranca en
 `indeterminado` y que el verificador independiente comprueba.
 
 El anclaje temporal externo, que es lo que prueba desde cuándo existe la
-cadena, funciona pero todavía se corre a mano, y la firma de la autoridad de
+cadena, funciona con un comando pensado para correr una vez por día, y la firma de la autoridad de
 sellado se valida aparte. Si una cadena no tiene ningún anclaje, el verificador
 lo dice en cada corrida. Ver los pendientes en [docs/ESQUEMA.md](docs/ESQUEMA.md) y el modelo de amenazas en
 [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).

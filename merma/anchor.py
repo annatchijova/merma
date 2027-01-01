@@ -25,8 +25,11 @@ completa de la firma de la TSA se hace con openssl:
 
 from __future__ import annotations
 
+import argparse
+import os
 import secrets
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 from .store import Store
@@ -233,9 +236,66 @@ def anchor_head_rfc3161(store: Store, owner: str, tsa_url: str):
                          token=token, authority=tsa_url, nonce=nonce)
 
 
+# Sus raíces están en el almacén de certificados común: un tercero valida la
+# firma con openssl sin pedirle nada a nadie.
+TSA_URLS = ("http://timestamp.digicert.com", "http://timestamp.sectigo.com")
+
+
+def anchor_daily(store: Store, owner: str, tsa_urls=TSA_URLS, anchor=anchor_head_rfc3161):
+    """Ancla el head si hay algo nuevo desde el último anclaje; si no, None.
+
+    Prueba las TSA en orden. Si ninguna responde, falla en voz alta: un
+    anclaje que no ocurrió no puede parecer hecho.
+    """
+    last = None
+    for last in store.entries():
+        pass
+    if last is None:
+        raise ValueError("El registro está vacío: no hay nada que anclar.")
+    if last.event_type == "anchor.recorded":
+        return None
+    failures = []
+    for url in tsa_urls:
+        try:
+            return anchor(store, owner, url)
+        except (OSError, ValueError, IndexError) as exc:
+            failures.append(f"{url}: {exc}")
+    raise RuntimeError("Ninguna TSA selló el head. " + " | ".join(failures))
+
+
 class OpenTimestampsAnchor:
     """Enchufe: sellar el head en Bitcoin vía calendarios OpenTimestamps. Pendiente."""
     method = "opentimestamps"
 
     def stamp(self, digest: bytes) -> bytes:
         raise NotImplementedError("OpenTimestamps todavía no está implementado.")
+
+
+def main() -> None:
+    """Una corrida del anclaje diario: python3 -m merma.anchor --data CARPETA"""
+    ap = argparse.ArgumentParser(description="Ancla el head si hay algo nuevo.")
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--tsa", action="append", help="URL de una TSA; se puede repetir")
+    a = ap.parse_args()
+    if not (Path(a.data) / "ledger.sqlite3").exists():
+        raise SystemExit(f"No hay ningún registro en {a.data}.")
+    key_file = os.environ.get("MERMA_HMAC_KEY_FILE")
+    store = Store(a.data, hmac_key=Path(key_file).read_bytes() if key_file else None)
+    opened = next(store.entries(("ledger.opened",)), None)
+    if opened is None:
+        raise SystemExit("El registro todavía no está abierto.")
+    if (opened.payload["hmac_mode"] == "hash+hmac") != (store.key is not None):
+        raise SystemExit("MERMA_HMAC_KEY_FILE no se corresponde con cómo se abrió el registro.")
+    if not store.verify().ok:
+        raise SystemExit("La cadena no verifica: no se ancla.")
+    try:
+        e = anchor_daily(store, opened.actor, a.tsa or TSA_URLS)
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from None
+    print("Nada nuevo desde el último anclaje." if e is None else
+          f"Anclado el seq {e.payload['anchored_seq']} por {e.payload['authority']}: "
+          f"{e.payload['gen_time_declarado_por_la_tsa']}")
+
+
+if __name__ == "__main__":
+    main()

@@ -81,6 +81,38 @@ class RegistroDelAnclaje(unittest.TestCase):
                                  authority="x")
 
 
+class AnclajeDiario(unittest.TestCase):
+    def setUp(self):
+        self.s = fabrica.store()
+
+    def _sella(self, store, owner, url):
+        seq, h = store.head()
+        return anchor.record_anchor(store, owner, method="rfc3161", anchored_seq=seq,
+                                    anchored_hash=h, nonce=7, authority=url,
+                                    token=fabrica.tsr_falso(bytes.fromhex(h), nonce=7))
+
+    def _caida(self, store, owner, url):
+        if url == "caida":
+            raise OSError("sin respuesta")
+        return self._sella(store, owner, url)
+
+    def test_sin_novedades_no_agrega_nada(self):
+        self.assertIsNotNone(anchor.anchor_daily(self.s, "duena", ("a",), self._sella))
+        antes = self.s.head()
+        self.assertIsNone(anchor.anchor_daily(self.s, "duena", ("a",), self._sella))
+        self.assertEqual(self.s.head(), antes)
+
+    def test_si_una_tsa_no_responde_usa_la_siguiente(self):
+        e = anchor.anchor_daily(self.s, "duena", ("caida", "b"), self._caida)
+        self.assertEqual(e.payload["authority"], "b")
+
+    def test_si_ninguna_responde_falla_y_no_registra(self):
+        antes = self.s.head()
+        with self.assertRaises(RuntimeError):
+            anchor.anchor_daily(self.s, "duena", ("caida",), self._caida)
+        self.assertEqual(self.s.head(), antes)
+
+
 class ElVerificadorInformaLaFecha(unittest.TestCase):
     def _paquete(self, store):
         out = Path(tempfile.mkdtemp(prefix="merma-anchor-")) / "paquete"

@@ -100,7 +100,7 @@ No reutilicé código de **cronos, velo ni annaconda** en esta versión: el patr
 
 ## Stubs y pendientes (en orden de valor)
 
-1. **Anclaje programado**: `anchor_head_rfc3161` funciona; falta elegir TSA (o varias), decidir la frecuencia y validar la firma con `openssl ts -verify`. Mandar el hash a un tercero es una decisión tuya, por eso no corre solo.
+1. **Anclaje programado**: una vez por día con `python3 -m merma.anchor --data CARPETA` (DigiCert, y Sectigo si no responde; no agrega nada si no hubo novedades). Falta instalarlo como tarea programada en el servidor donde viva el registro. Lo único que sale es un hash.
 2. **Credencial de la dueña**: hoy es un Bearer guardado en el navegador. Pasar a passkey (WebAuthn).
 3. **Cifrado en reposo** de `blobs/` y la base, con el vault de continuum.
 4. **Mail real**: `OutboxMailer` sólo escribe a una carpeta. Falta el adaptador SMTP.
