@@ -19,6 +19,10 @@ if ! command -v caddy >/dev/null; then
     apt-get install -yq caddy
 fi
 
+# Ubuntu se actualiza solo; el repositorio de Caddy hay que sumarlo.
+echo 'Unattended-Upgrade::Origins-Pattern { "origin=cloudsmith/caddy/stable"; };' \
+    > /etc/apt/apt.conf.d/51merma-caddy
+
 id merma >/dev/null 2>&1 || useradd --system --home /nonexistent --shell /usr/sbin/nologin merma
 [ -d /opt/merma/.git ] || git clone -q https://github.com/annatchijova/merma.git /opt/merma
 git -C /opt/merma fetch -q origin

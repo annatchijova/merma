@@ -100,11 +100,11 @@ No reutilicé código de **cronos, velo ni annaconda** en esta versión: el patr
 
 ## Stubs y pendientes (en orden de valor)
 
-1. **Anclaje programado**: una vez por día con `python3 -m merma.anchor --data CARPETA` (DigiCert, y Sectigo si no responde; no agrega nada si no hubo novedades). Falta instalarlo como tarea programada en el servidor donde viva el registro. Lo único que sale es un hash.
+1. **Anclaje programado** (hecho): una vez por día con `python3 -m merma.anchor --data CARPETA` (DigiCert, y Sectigo si no responde; no agrega nada si no hubo novedades). Lo corre `deploy/merma-ancla.timer`. Lo único que sale es un hash.
 2. **Credencial de la dueña**: hoy es un Bearer guardado en el navegador. Pasar a passkey (WebAuthn).
 3. **Cifrado en reposo** de `blobs/` y la base, con el vault de continuum.
 4. **Mail real**: `OutboxMailer` sólo escribe a una carpeta. Falta el adaptador SMTP.
-5. **HTTPS para usarla desde el teléfono**: el service worker, la ubicación y `crypto.randomUUID` exigen contexto seguro. En `localhost` anda; por `http` en la red local, no. Detrás de un proxy propio, `MERMA_TRUST_PROXY=1` hace que el tope de pedidos de link use la última dirección de `X-Forwarded-For`; sin eso el encabezado se ignora.
+5. **HTTPS para usarla desde el teléfono** (hecho, `deploy/`): el service worker, la ubicación y `crypto.randomUUID` exigen contexto seguro. En `localhost` anda; por `http` en la red local, no. Detrás de un proxy propio, `MERMA_TRUST_PROXY=1` hace que el tope de pedidos de link use la última dirección de `X-Forwarded-For`; sin eso el encabezado se ignora.
 6. **Archivos sin señal**: la cola offline guarda viajes, eventos perdidos y gastos; fotos, grabaciones y comprobantes todavía se suben sólo con señal (pasar la cola a IndexedDB con el archivo). Grabaciones grandes: hoy el servidor acepta hasta 200 MB en memoria; falta escritura en streaming a disco.
 7. **Catálogo de líneas e internos** (`line_catalog_check`): hoy texto libre, declarado como tal.
 8. **OpenTimestamps**: enchufe vacío.

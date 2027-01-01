@@ -120,10 +120,10 @@ completa queda.
 
 ## Pendientes
 
-1. **Correr el anclaje a diario.** El anclaje RFC 3161 funciona de punta a
+1. **Anclaje a diario** (hecho). El anclaje RFC 3161 funciona de punta a
    punta y está probado contra DigiCert, Sectigo, FreeTSA y la TSA de Bélgica;
-   `python3 -m merma.anchor --data CARPETA` hace una corrida. Falta
-   programarla donde viva el registro. Mientras no haya un anclaje, el
+   `python3 -m merma.anchor --data CARPETA` hace una corrida y
+   `deploy/merma-ancla.timer` la programa. Mientras no haya un anclaje, el
    verificador lo avisa en cada corrida.
 2. **Cruce geométrico del destino** para los eventos perdidos atribuidos a
    transporte.

@@ -49,7 +49,7 @@ permitido sin pedir nada. Usarlo para llevar registros propios, no. Ver
 
 ## Estado
 
-Núcleo funcionando, **112 pruebas en verde**. Cadena SHA-256 sobre JSON
+Núcleo funcionando, **118 pruebas en verde**. Cadena SHA-256 sobre JSON
 canónico con HMAC, almacén append-only, adjuntos por contenido, exportación
 con verificador independiente, anclaje externo RFC 3161, y la web local para
 cargar, con cola para cuando no hay señal.
