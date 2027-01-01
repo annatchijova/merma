@@ -10,9 +10,12 @@ autenticar pueda inflar una cadena append-only.
 # MERMA — Copyright (c) 2026 Anna Tchijova. Todos los derechos reservados.
 # Código visible para auditar y verificar; no licenciado para uso. Ver LICENSE.
 
+import http.client
 import tempfile
+import threading
 import time
 import unittest
+from http.server import ThreadingHTTPServer
 
 from merma import access, web
 from tests import fabrica
@@ -122,6 +125,31 @@ class TopeDePedidos(unittest.TestCase):
         for _ in range(50):
             self.app.login_allowed("c:203.0.113.9", web.LOGIN_MAX_PER_CLIENT)
         self.assertEqual(self.app.store.head()[0], antes)
+
+
+class CuerpoSinAutenticar(unittest.TestCase):
+    """El pedido de link no exige clave: no puede aceptar cuerpos enormes."""
+
+    def setUp(self):
+        app = web.App(fabrica.store(), "token-duena", _mailer(), "http://x")
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), web.make_handler(app))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+
+    def _declara(self, largo):
+        c = http.client.HTTPConnection(*self.srv.server_address, timeout=5)
+        self.addCleanup(c.close)
+        c.putrequest("POST", "/api/login")
+        c.putheader("Content-Length", str(largo))
+        c.endheaders()
+        return c.getresponse().status  # responde sin esperar el cuerpo
+
+    def test_rechaza_por_el_largo_declarado_sin_leerlo(self):
+        self.assertEqual(self._declara(web.LOGIN_MAX_BODY + 1), 400)
+
+    def test_un_largo_negativo_no_deja_el_hilo_leyendo(self):
+        self.assertEqual(self._declara(-1), 400)
 
 
 if __name__ == "__main__":

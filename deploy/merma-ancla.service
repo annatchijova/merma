@@ -1,0 +1,24 @@
+# MERMA — Copyright (c) 2026 Anna Tchijova. Todos los derechos reservados.
+# Código visible para auditar y verificar; no licenciado para uso. Ver LICENSE.
+[Unit]
+Description=MERMA: anclaje RFC 3161 del día
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=merma
+WorkingDirectory=/opt/merma
+EnvironmentFile=/etc/merma/env
+ExecStart=/usr/bin/python3 -m merma.anchor --data /var/lib/merma
+# Sin red o con las dos TSA caídas: reintenta, no pierde el día.
+Restart=on-failure
+RestartSec=30min
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/merma
+CapabilityBoundingSet=

@@ -352,6 +352,10 @@ def verify(bundle: dict, key: bytes | None = None, blobs: Path | None = None) ->
             for f, sha in pairs:
                 if not is_hex64(sha):
                     continue
+                # En token.issued/redeemed es el hash de una credencial, no un archivo.
+                if (f == "token_sha256" and (item.get("envelope") or {}).get("event_type")
+                        in ("token.issued", "token.redeemed")):
+                    continue
                 path = blobs / sha[:2] / sha
                 if not path.is_file():
                     errors.append(f"Falta el archivo {sha}.")

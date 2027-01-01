@@ -1,0 +1,26 @@
+# MERMA — Copyright (c) 2026 Anna Tchijova. Todos los derechos reservados.
+# Código visible para auditar y verificar; no licenciado para uso. Ver LICENSE.
+# MERMA_HOST lo define el servidor; el nombre real no está en el repositorio.
+# Sin "log": el link de acceso viaja en la URL y no debe quedar escrito.
+{
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 5m
+			idle 2m
+		}
+	}
+}
+
+{$MERMA_HOST} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	@login path /api/login
+	request_body @login {
+		max_size 4KB
+	}
+	reverse_proxy 127.0.0.1:8080
+}

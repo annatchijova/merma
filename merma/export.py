@@ -33,11 +33,21 @@ def referenced_blobs(entries: list[dict]) -> list[str]:
     for item in entries:
         p = item["envelope"]["payload"]
         for f in BLOB_FIELDS:
+            # En token.issued/redeemed es el hash de una credencial, no un archivo.
+            if f == "token_sha256" and item["envelope"]["event_type"] != "anchor.recorded":
+                continue
             if isinstance(p.get(f), str) and len(p[f]) == 64:
                 found.add(p[f])
         for h in p.get("evidence") or []:
             found.add(h)
     return sorted(found)
+
+
+def build_bundle(store: Store) -> dict:
+    head_seq, head_hash = store.head()
+    return {"format": "merma-expediente/bundle/1", "ledger_id": store.ledger_id,
+            "head": {"seq": head_seq, "entry_hash": head_hash},
+            "entries": store.export_entries()}
 
 
 def export_bundle(store: Store, owner: str, out_dir: str | Path) -> Path:
@@ -46,10 +56,8 @@ def export_bundle(store: Store, owner: str, out_dir: str | Path) -> Path:
         raise FileExistsError(f"{out} no está vacía; no piso exports anteriores.")
     out.mkdir(parents=True, exist_ok=True)
     store.append("export.made", owner, {"email": None, "scope": "completo"})
-    entries = store.export_entries()
-    head_seq, head_hash = store.head()
-    bundle = {"format": "merma-expediente/bundle/1", "ledger_id": store.ledger_id,
-              "head": {"seq": head_seq, "entry_hash": head_hash}, "entries": entries}
+    bundle = build_bundle(store)
+    entries = bundle["entries"]
     (out / "bundle.json").write_bytes(canonical_bytes(bundle))
     for sha in referenced_blobs(entries):
         dst = out / "blobs" / sha[:2] / sha

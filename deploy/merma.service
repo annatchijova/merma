@@ -1,0 +1,27 @@
+# MERMA — Copyright (c) 2026 Anna Tchijova. Todos los derechos reservados.
+# Código visible para auditar y verificar; no licenciado para uso. Ver LICENSE.
+[Unit]
+Description=MERMA
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=merma
+WorkingDirectory=/opt/merma
+EnvironmentFile=/etc/merma/env
+ExecStart=/usr/bin/python3 -m merma.web --data /var/lib/merma --port 8080
+Restart=on-failure
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/merma
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=700M
+
+[Install]
+WantedBy=multi-user.target

@@ -70,6 +70,7 @@ OWNER = "duena"
 LOGIN_WINDOW_S = 600
 LOGIN_MAX_PER_EMAIL = 3
 LOGIN_MAX_PER_CLIENT = 10
+LOGIN_MAX_BODY = 4096  # sin autenticar: lo que alcanza para un mail
 
 
 def _client_id(data: dict) -> str | None:
@@ -157,9 +158,10 @@ def make_handler(app: App):
             self._send(status, json.dumps(obj, ensure_ascii=False, indent=1).encode("utf-8"),
                        "application/json; charset=utf-8")
 
-        def _body(self) -> bytes:
+        def _body(self, limit: int = MAX_BODY) -> bytes:
             n = int(self.headers.get("Content-Length") or 0)
-            if n > MAX_BODY:
+            if not 0 <= n <= limit:
+                self.close_connection = True
                 raise ValueError("Cuerpo demasiado grande.")
             return self.rfile.read(n)
 
@@ -223,7 +225,7 @@ def make_handler(app: App):
             owner = app.is_owner(self.headers.get("Authorization"))
             try:
                 if u.path == "/api/login":
-                    data = json.loads(self._body() or b"{}")
+                    data = json.loads(self._body(LOGIN_MAX_BODY) or b"{}")
                     asked = str(data.get("email", ""))
                     # El tope se aplica al mail pedido y al cliente. La
                     # respuesta es la misma en los tres casos: conceder,

@@ -1,0 +1,12 @@
+# MERMA — Copyright (c) 2026 Anna Tchijova. Todos los derechos reservados.
+# Código visible para auditar y verificar; no licenciado para uso. Ver LICENSE.
+[Unit]
+Description=MERMA: ancla una vez por día
+
+[Timer]
+# 23:30 de Argentina.
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
