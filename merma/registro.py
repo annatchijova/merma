@@ -178,17 +178,23 @@ def _missed_payload(store: Store, d: dict[str, Any], partial: bool) -> dict[str,
     return out
 
 
-def record_missed(store: Store, owner: str, data: dict[str, Any]):
-    p = _missed_payload(store, data, partial=False)
+def _measure_link(store: Store, attribution: str, planned: dict[str, str]) -> dict[str, Any]:
+    """El vínculo con la medida es derivado de la atribución, no una casilla
+    aparte que se pueda dejar marcada sin pensar."""
+    if attribution != "transporte":
+        return {"measure_hash": None, "measure_in_force": None}
     m = current_measure(store)
-    # El vínculo con la medida es derivado de la atribución, no una casilla
-    # aparte que se pueda dejar marcada sin pensar.
-    linked = p["attribution"] == "transporte"
-    if linked and m is None:
+    if m is None:
         raise ValueError("Configurá la medida antes de atribuir un evento al transporte.")
-    p["measure_hash"] = m["entry_hash"] if linked else None
-    p["measure_in_force"] = _measure_covers(m, p["planned_at"]) if linked else None
-    return store.append("missed.recorded", owner, p)
+    return {"measure_hash": m["entry_hash"], "measure_in_force": _measure_covers(m, planned)}
+
+
+def record_missed(store: Store, owner: str, data: dict[str, Any], *,
+                  client_event_id: str | None = None):
+    p = _missed_payload(store, data, partial=False)
+    p.update(_measure_link(store, p["attribution"], p["planned_at"]))
+    p["client_event_id"] = client_event_id
+    return store.append("missed.recorded", owner, p, client_event_id=client_event_id)
 
 
 # ---------- gastos ----------
@@ -229,8 +235,45 @@ def _expense_payload(store: Store, d: dict[str, Any], partial: bool) -> dict[str
     return out
 
 
-def record_expense(store: Store, owner: str, data: dict[str, Any]):
-    return store.append("expense.recorded", owner, _expense_payload(store, data, partial=False))
+def record_expense(store: Store, owner: str, data: dict[str, Any], *,
+                   client_event_id: str | None = None):
+    p = _expense_payload(store, data, partial=False)
+    p["client_event_id"] = client_event_id
+    return store.append("expense.recorded", owner, p, client_event_id=client_event_id)
+
+
+# ---------- fechas declaradas ----------
+
+DATED = {"trip.recorded": "declared_at", "missed.recorded": "planned_at",
+         "expense.recorded": "spent_at"}
+
+
+def _declared_dates(store: Store) -> list[tuple[int, str]]:
+    """(seq, fecha declarada vigente) de cada hecho no retirado."""
+    out: dict[str, tuple[int, str]] = {}
+    for e in store.entries((*DATED, "trip.corrected", "trip.retracted",
+                            "record.corrected", "record.retracted")):
+        if e.event_type in DATED:
+            out[e.entry_hash] = (e.seq, e.payload[DATED[e.event_type]]["utc"])
+            continue
+        target = e.payload.get("trip_id") or e.payload.get("target")
+        if e.event_type.endswith(".retracted"):
+            out.pop(target, None)
+        elif target in out:
+            for f in DATED.values():
+                if f in e.payload["changes"]:
+                    out[target] = (out[target][0], e.payload["changes"][f]["utc"])
+    return list(out.values())
+
+
+def _past_period(store: Store, period_from: str, period_to: str):
+    pf, pt = _time(period_from, "period_from"), _time(period_to, "period_to")
+    if pt["utc"] <= pf["utc"]:
+        raise ValueError("period_to tiene que ser posterior a period_from.")
+    if pt["utc"] > store.clock():
+        raise ValueError("El período todavía no terminó: no se puede afirmar nada "
+                         "sobre días que no pasaron.")
+    return pf, pt
 
 
 # ---------- parte negativo ----------
@@ -240,11 +283,14 @@ def close_period(store: Store, owner: str, *, period_from: str, period_to: str,
     """Afirma que en ese período no hubo nada que registrar.
 
     Convierte el silencio en una afirmación positiva y fechada: sin esto, un
-    día sin entradas es indistinguible de un día no cargado.
+    día sin entradas es indistinguible de un día no cargado. Se niega si ya
+    hay hechos vigentes adentro: la cadena se contradiría a sí misma.
     """
-    pf, pt = _time(period_from, "period_from"), _time(period_to, "period_to")
-    if pt["utc"] <= pf["utc"]:
-        raise ValueError("period_to tiene que ser posterior a period_from.")
+    pf, pt = _past_period(store, period_from, period_to)
+    inside = sum(1 for _, when in _declared_dates(store) if pf["utc"] <= when <= pt["utc"])
+    if inside:
+        raise ValueError(f"Hay {inside} hechos registrados en ese período; no se puede "
+                         "afirmar que no hubo nada.")
     return store.append("period.closed", owner, {
         "period_from": pf, "period_to": pt,
         "note": _text(note, "nota", 500, required=False)})
@@ -262,9 +308,7 @@ def open_backfill(store: Store, owner: str, *, period_from: str, period_to: str,
         raise ValueError(f"Fuentes desconocidas: {sorted(set(bad))}.")
     if _open_backfill(store) is not None:
         raise ValueError("Ya hay una carga retrospectiva abierta.")
-    pf, pt = _time(period_from, "period_from"), _time(period_to, "period_to")
-    if pt["utc"] <= pf["utc"]:
-        raise ValueError("period_to tiene que ser posterior a period_from.")
+    pf, pt = _past_period(store, period_from, period_to)
     return store.append("backfill.opened", owner, {
         "period_from": pf, "period_to": pt, "sources": sorted(set(sources)),
         "reason": _text(reason, "motivo", 500)})
@@ -278,13 +322,17 @@ def _open_backfill(store: Store):
 
 
 def close_backfill(store: Store, owner: str):
+    """Cierra el bloque contando lo cargado. Lo que entró durante la carga pero
+    con fecha fuera del período declarado se cuenta aparte, no se mezcla."""
     opened = _open_backfill(store)
     if opened is None:
         raise ValueError("No hay ninguna carga retrospectiva abierta.")
-    counted = sum(1 for e in store.entries(("missed.recorded", "expense.recorded"))
-                  if e.seq > opened.seq)
+    pf, pt = opened.payload["period_from"]["utc"], opened.payload["period_to"]["utc"]
+    block = [when for seq, when in _declared_dates(store) if seq > opened.seq]
+    inside = sum(1 for when in block if pf <= when <= pt)
     return store.append("backfill.closed", owner, {
-        "opened": opened.entry_hash, "entries": counted})
+        "opened": opened.entry_hash, "entries": inside,
+        "outside_period": len(block) - inside})
 
 
 # ---------- corrección y retiro ----------
@@ -304,9 +352,18 @@ def correct_record(store: Store, owner: str, target_hash: str, changes: dict[str
     if bad or not changes:
         raise ValueError(f"Cambios inválidos: {sorted(bad) or 'ninguno'}.")
     fn = _missed_payload if e.event_type == "missed.recorded" else _expense_payload
+    clean = fn(store, changes, partial=True)
+    if "attribution" in clean or "planned_at" in clean:
+        # Cambiar la atribución o la fecha cambia el vínculo derivado.
+        now = {**e.payload}
+        for c in store.entries(("record.corrected",)):
+            if c.payload["target"] == target_hash:
+                now.update(c.payload["changes"])
+        now.update(clean)
+        clean.update(_measure_link(store, now["attribution"], now["planned_at"]))
     return store.append("record.corrected", owner, {
         "target": target_hash, "target_type": e.event_type,
-        "changes": fn(store, changes, partial=True),
+        "changes": clean,
         "reason": _text(reason, "motivo", 500)})
 
 
@@ -323,19 +380,29 @@ def _retrospective_days(planned: dict[str, str], received: str) -> int:
     return max(0, (parse_ts(received, "received_at") - parse_ts(planned["utc"], "utc")).days)
 
 
+def _periods_closed(store: Store) -> list[dict[str, Any]]:
+    """Partes negativos, cada uno con cuántos hechos aparecieron después adentro.
+
+    Recordar algo más tarde es legítimo; que el parte siga diciendo "nada" sin
+    que se note, no.
+    """
+    dates = _declared_dates(store)
+    return [{**e.payload, "seq": e.seq,
+             "contradicted_by": sum(1 for _, when in dates
+                                    if e.payload["period_from"]["utc"] <= when
+                                    <= e.payload["period_to"]["utc"])}
+            for e in store.entries(("period.closed",))]
+
+
 def current_records(store: Store) -> dict[str, Any]:
     items: dict[str, dict[str, Any]] = {}
     for e in store.entries(("missed.recorded", "expense.recorded", "record.corrected",
                             "record.retracted")):
         if e.event_type in ("missed.recorded", "expense.recorded"):
-            when = e.payload.get("planned_at") or e.payload.get("spent_at")
             items[e.entry_hash] = {
                 "id": e.entry_hash, "type": e.event_type, "seq": e.seq,
+                "received_at": e.received_at,
                 "current": dict(e.payload), "retracted": None,
-                # Derivado, nunca declarado: cuántos días pasaron entre el
-                # hecho y su registro. La cadena prueba cuándo se registró,
-                # no cuándo ocurrió; esto deja la distancia a la vista.
-                "retrospective_days": _retrospective_days(when, e.received_at),
                 "history": [{"seq": e.seq, "event": e.event_type}]}
         else:
             it = items[e.payload["target"]]
@@ -345,6 +412,12 @@ def current_records(store: Store) -> dict[str, Any]:
                 it["current"].update(e.payload["changes"])
             else:
                 it["retracted"] = e.payload["reason"]
+    for it in items.values():
+        # Derivado, nunca declarado: cuántos días pasaron entre el hecho y su
+        # registro, según la fecha vigente. La cadena prueba cuándo se
+        # registró, no cuándo ocurrió; esto deja la distancia a la vista.
+        when = it["current"].get("planned_at") or it["current"].get("spent_at")
+        it["retrospective_days"] = _retrospective_days(when, it["received_at"])
     missed = [i for i in items.values() if i["type"] == "missed.recorded"]
     expenses = [i for i in items.values() if i["type"] == "expense.recorded"]
     totals: dict[str, Decimal] = {}
@@ -363,9 +436,11 @@ def current_records(store: Store) -> dict[str, Any]:
         by_attribution[x["current"].get("attribution", "indeterminado")] += 1
         by_confidence[x["current"].get("confidence", "estimada")] += 1
 
+    opened = _open_backfill(store)
     return {"measure": current_measure(store), "missed": missed, "expenses": expenses,
             "expense_totals": {k: f"{v:.2f}" for k, v in sorted(totals.items())},
-            "periods_closed": [dict(e.payload) for e in store.entries(("period.closed",))],
+            "periods_closed": _periods_closed(store),
+            "backfill_open": ({"seq": opened.seq, **opened.payload} if opened else None),
             "missed_by_attribution": by_attribution,
             "missed_by_confidence": by_confidence,
             "origin_note": "Cada evento perdido y cada gasto lo cargó la dueña a mano; "

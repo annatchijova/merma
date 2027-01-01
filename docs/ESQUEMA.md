@@ -24,7 +24,8 @@ comprobante del taxi o el mensaje de invitación, no el hash. El esquema lo dice
 en vez de dejar que se confunda.
 
 `retrospective_days` es derivado, no declarado: los días transcurridos entre el
-hecho declarado y su registro, a la vista en cada entrada.
+hecho declarado y su registro, a la vista en cada entrada. Si la fecha se
+corrige, se recalcula.
 
 ## Carga retrospectiva
 
@@ -35,7 +36,10 @@ disimularlo: es declararlo.
 
 - `backfill.opened` — período que cubre, fuentes con que se
   reconstruye, motivo.
-- `backfill.closed` — cantidad de eventos cargados.
+- `backfill.closed` — `entries`, los hechos cargados con fecha dentro del
+  período, y `outside_period`, los que entraron durante la carga con fecha
+  fuera de él. Cuenta viajes, eventos perdidos y gastos no retirados, y el
+  verificador la rehace.
 
 Las entradas de ese bloque quedan dentro del par. El racimo deja de ser una
 anomalía y pasa a ser un acto acotado y fechado.
@@ -48,6 +52,10 @@ anomalía y pasa a ser un acto acotado y fechado.
 
 `indeterminado` es el valor por defecto y nunca se infiere. El sistema no
 completa una atribución que la titular no eligió.
+
+El vínculo con la medida (`measure_hash`, `measure_in_force`) se deriva de la
+atribución y de la fecha, y se recalcula cuando una corrección cambia
+cualquiera de las dos. El verificador lo comprueba sobre el estado vigente.
 
 Esto existe para que el informe pueda decir *"de 40 eventos, 12 atribuibles a
 transporte, 23 a miedo, 5 indeterminados"*. Un registro que se autolimita
@@ -86,9 +94,14 @@ cuantificable, lo corrobora quien pagó, y no expone a que discutan de quién
 era la plata.
 
 **`period.closed`** — parte negativo: "en este período no hubo nada que
-registrar", firmado y fechado. Sin esto, un día sin entradas es indistinguible
+registrar", fechado dentro de la cadena. Sin esto, un día sin entradas es indistinguible
 de un día no cargado, y la serie entera queda expuesta a *"registró los días
 que le convenían"*. Convierte el silencio en una afirmación positiva.
+
+No se acepta sobre un período que ya tiene hechos vigentes, ni sobre días que
+no terminaron. Recordar algo más tarde sí se acepta: el parte queda, la página
+muestra cuántos hechos aparecieron después (`contradicted_by`) y el verificador
+lo informa como advertencia, no como error.
 
 **`record.corrected`** / **`record.retracted`** — con motivo. La historia
 completa queda.

@@ -119,6 +119,19 @@ class ElVerificadorInformaLaFecha(unittest.TestCase):
         self.assertFalse(r["ok"])
         self.assertTrue(any("hora distinta" in e for e in r["errors"]), r["errors"])
 
+    def test_un_nonce_registrado_que_no_es_el_del_token_falla(self):
+        s = fabrica.store()
+        seq, h = s.head()
+        e = anchor.record_anchor(s, "duena", method="rfc3161", anchored_seq=seq, anchored_hash=h,
+                                 nonce=7, token=fabrica.tsr_falso(bytes.fromhex(h), nonce=7),
+                                 authority="x")
+        # Una cadena internamente coherente, escrita por una app que no comprobó.
+        s.append("anchor.recorded", "duena", {**e.payload, "nonce": "8"})
+        bundle, out = self._paquete(s)
+        r = verificar.verify(bundle, None, out / "blobs")
+        self.assertEqual([x for x in r["errors"] if "nonce" not in x], [])
+        self.assertEqual(len(r["errors"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

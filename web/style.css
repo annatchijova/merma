@@ -1,4 +1,7 @@
+*{box-sizing:border-box}
 body{font:16px/1.45 system-ui,sans-serif;max-width:40rem;margin:1rem auto;padding:0 1rem}
 label{display:block;margin:.5rem 0}input,select{display:block;width:100%;padding:.4rem;font:inherit}
 button{margin:.6rem 0;padding:.5rem 1rem;font:inherit}.estado{color:#555}pre{white-space:pre-wrap;font-size:.85rem}
 textarea{display:block;width:100%;min-height:4rem;font:inherit}label.check{display:flex;gap:.5rem;align-items:flex-start}label.check input{width:auto}
+.aviso{border:1px solid #a60;border-left-width:4px;padding:.5rem .8rem}.nota{color:#555;font-size:.9rem}
+fieldset{margin:.5rem 0;border:1px solid #aaa}li{margin:.4rem 0;overflow-wrap:anywhere}li button{margin-right:.4rem}summary{cursor:pointer;padding:.3rem 0}

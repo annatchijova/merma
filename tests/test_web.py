@@ -62,6 +62,49 @@ class Web(unittest.TestCase):
         st, raw, _ = self.req("GET", "/api/registro", headers=h)
         self.assertEqual(json.loads(raw)["measure"]["radius_m"], 500)
 
+    def test_un_reintento_no_duplica_gasto_ni_evento(self):
+        """La respuesta se puede perder después de escribir: el taxi no va dos veces."""
+        h = {"Authorization": "Bearer " + OWNER}
+        casos = {
+            "/api/expenses": {"amount": "7.00", "currency": "ARS", "paid_by": "P",
+                              "concept": "Taxi reintentado",
+                              "spent_at": "2026-01-15T09:30:00-03:00"},
+            "/api/missed": {"what": "Reintentado", "why_not": "y",
+                            "planned_at": "2026-01-15T09:30:00-03:00"}}
+        for ruta, cuerpo in casos.items():
+            cuerpo["client_event_id"] = "reintento-" + ruta.rsplit("/", 1)[1]
+            self.assertEqual(self.req("POST", ruta, cuerpo, h)[0], 201)
+            st, raw, _ = self.req("POST", ruta, cuerpo, h)
+            self.assertEqual(st, 200)
+            self.assertTrue(json.loads(raw)["duplicate"])
+        reg = json.loads(self.req("GET", "/api/registro", headers=h)[1])
+        self.assertEqual(sum(x["current"]["concept"] == "Taxi reintentado" for x in reg["expenses"]), 1)
+        self.assertEqual(sum(x["current"]["what"] == "Reintentado" for x in reg["missed"]), 1)
+        mal = {**casos["/api/expenses"], "client_event_id": "corto"}
+        self.assertEqual(self.req("POST", "/api/expenses", mal, h)[0], 400)
+
+    def test_carga_retrospectiva_y_parte_negativo_por_la_web(self):
+        h = {"Authorization": "Bearer " + OWNER}
+        dias = {"period_from": "2025-11-13T00:00:00-03:00", "period_to": "2025-11-20T00:00:00-03:00"}
+        for ruta in ("/api/backfill/open", "/api/backfill/close", "/api/periods"):
+            self.assertEqual(self.req("POST", ruta, dias)[0], 401)
+        abrir = {**dias, "sources": ["memoria"], "reason": "Carga inicial"}
+        self.assertEqual(self.req("POST", "/api/backfill/open", abrir, h)[0], 201)
+        reg = json.loads(self.req("GET", "/api/registro", headers=h)[1])
+        self.assertEqual(reg["backfill_open"]["reason"], "Carga inicial")
+        ev = {"what": "x", "why_not": "y", "planned_at": "2025-11-14T10:00:00-03:00"}
+        self.assertEqual(self.req("POST", "/api/missed", ev, h)[0], 201)
+        st, raw, _ = self.req("POST", "/api/backfill/close", {}, h)
+        self.assertEqual((st, json.loads(raw)["entries"]), (201, 1))
+        self.assertEqual(self.req("POST", "/api/periods", dias, h)[0], 400)
+        libre = {"period_from": "2025-10-01T00:00:00-03:00", "period_to": "2025-10-02T00:00:00-03:00"}
+        self.assertEqual(self.req("POST", "/api/periods", libre, h)[0], 201)
+
+    def test_retira_un_viaje(self):
+        h = {"Authorization": "Bearer " + OWNER}
+        v = json.loads(self.req("POST", "/api/trips", fabrica.viaje(), h)[1])["entry_hash"]
+        self.assertEqual(self.req("POST", f"/api/trips/{v}/retract", {"reason": "error de carga"}, h)[0], 201)
+
     def test_sin_clave_no_escribe(self):
         self.assertEqual(self.req("POST", "/api/trips", fabrica.viaje())[0], 401)
         self.assertEqual(self.req("GET", "/api/trips")[0], 401)

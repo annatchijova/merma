@@ -14,6 +14,7 @@ $("#exportar").addEventListener("click", async () => {
   a.click(); URL.revokeObjectURL(url);
 });
 (async () => {
+  const g = await fetch("/api/registro"); if (g.ok) $("#registro").textContent = JSON.stringify(await g.json(), null, 1);
   const v = await fetch("/api/trips"); if (v.ok) $("#viajes").textContent = JSON.stringify(await v.json(), null, 1);
   const i = await fetch("/api/expediente"); if (i.ok) $("#indice").textContent = JSON.stringify(await i.json(), null, 1);
 })();

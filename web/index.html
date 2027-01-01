@@ -1,11 +1,19 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bitácora</title><link rel="stylesheet" href="/static/style.css"></head>
+<title>MERMA</title><link rel="stylesheet" href="/static/style.css"></head>
 <body>
-<h1>Bitácora</h1>
+<h1>MERMA</h1>
 <p id="estado" class="estado">Cargando…</p>
 <p class="estado">Todo lo que se registra acá lo cargás vos. Nada se genera solo.</p>
+
+<p id="carga" class="aviso" hidden></p>
+
+<section id="rechazados" class="aviso" hidden>
+  <h2>El servidor no aceptó esto</h2>
+  <p>No se registró y no se perdió: está en este dispositivo.</p>
+  <ul id="lista-rechazados"></ul>
+</section>
 
 <h2>Viaje</h2>
 <form id="viaje">
@@ -56,6 +64,7 @@
     </select>
   </label>
   <label>Quién puede confirmarlo (opcional)<input name="witness" maxlength="200"></label>
+  <label>Invitación, entrada o mensaje (opcional, sólo con señal)<input type="file" name="file"></label>
   <p class="nota">La atribución arranca en «indeterminado» a propósito. Atribuir a la
   medida algo que fue por otro motivo debilita todo el registro, no sólo esa entrada.</p>
   <button>Registrar evento perdido</button>
@@ -68,14 +77,73 @@
   <label>Quién pagó<input name="paid_by" maxlength="120" required></label>
   <label>Concepto<input name="concept" maxlength="500" required></label>
   <label>Cuándo<input type="datetime-local" name="spent_at" required></label>
+  <label>Cómo sabés la fecha
+    <select name="date_source" required>
+      <option value="memoria" selected>De memoria</option>
+      <option value="comprobante">Comprobante</option>
+      <option value="mensaje">Mensaje</option>
+      <option value="agenda">Agenda</option>
+    </select>
+  </label>
   <label>Comprobante (opcional, sólo con señal)<input type="file" name="file"></label>
   <button>Registrar gasto</button>
 </form>
 
+<h2>Períodos</h2>
+<p class="nota">Esto y la medida van directo al servidor: necesitan señal y la cola vacía.</p>
+<details><summary>Cargar días anteriores</summary>
+  <p class="nota">Cargar semanas enteras en una tarde, visto de afuera, parece armado.
+  Declararlo antes de empezar dice qué es: una reconstrucción, de qué días y con qué fuentes.</p>
+  <form id="abrir-carga">
+    <label>Desde<input type="date" name="from" required></label>
+    <label>Hasta<input type="date" name="to" required></label>
+    <fieldset><legend>Con qué lo reconstruís</legend>
+      <label class="check"><input type="checkbox" name="sources" value="comprobante"> Comprobantes</label>
+      <label class="check"><input type="checkbox" name="sources" value="mensaje"> Mensajes</label>
+      <label class="check"><input type="checkbox" name="sources" value="agenda"> Agenda</label>
+      <label class="check"><input type="checkbox" name="sources" value="memoria"> Memoria</label>
+    </fieldset>
+    <label>Por qué se carga ahora<input name="reason" maxlength="500" required></label>
+    <button>Abrir la carga</button>
+  </form>
+  <button id="cerrar-carga" type="button" hidden>Cerrar la carga abierta</button>
+</details>
+<details><summary>Declarar que no hubo nada</summary>
+  <p class="nota">Es una afirmación tuya: en esos días no hubo nada que registrar. Sin
+  ella, un día vacío no se distingue de un día sin cargar.</p>
+  <form id="sin-novedad">
+    <label>Desde<input type="date" name="from" required></label>
+    <label>Hasta<input type="date" name="to" required></label>
+    <label>Nota (opcional)<input name="note" maxlength="500"></label>
+    <button>Declarar sin novedad</button>
+  </form>
+</details>
+
+<h2>La medida</h2>
+<p id="medida" class="estado">Sin configurar. Hace falta para atribuir algo al transporte.</p>
+<details><summary>Configurar</summary>
+  <form id="form-medida">
+    <label>Radio en metros<input name="radius_m" inputmode="numeric" pattern="[1-9]\d{0,5}" value="500" required></label>
+    <label>Referencia a la resolución (opcional)<input name="label" maxlength="200"></label>
+    <label>Fecha de la resolución (opcional)<input type="date" name="ordered_on"></label>
+    <label>Rige desde<input type="date" name="valid_from"></label>
+    <label>Rige hasta (vacío si no venció)<input type="date" name="valid_until"></label>
+    <p class="nota">Sin fecha de inicio, el registro no puede decir si la medida regía el día
+    de cada evento. Cargá la que figura en la resolución.</p>
+    <button>Guardar la medida</button>
+  </form>
+</details>
+
 <h2>En cola sin enviar: <span id="cola">0</span></h2>
+<button id="enviar" type="button">Enviar ahora</button>
 <details><summary>Clave de la dueña (se guarda en este dispositivo)</summary>
   <input id="clave" type="password" autocomplete="off"><button id="guardar" type="button">Guardar</button>
 </details>
-<h2>Registrados</h2><ol id="lista"></ol>
+<h2>Registrados</h2>
+<p id="resumen" class="estado"></p>
+<h3>Eventos perdidos</h3><ul id="lista-perdidos"></ul>
+<h3>Gastos</h3><ul id="lista-gastos"></ul>
+<h3>Viajes</h3><ul id="lista"></ul>
+<h3>Períodos sin novedad</h3><ul id="lista-periodos"></ul>
 <script src="/static/app.js"></script>
 </body></html>

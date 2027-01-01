@@ -1,6 +1,6 @@
 # Arquitectura y modelo de amenazas
 
-Estado: **esqueleto 0.1**. El núcleo funciona y está probado; la web es mínima y varias piezas son enchufes con stub (marcadas abajo).
+El núcleo y la web local de carga funcionan y están probados; varias piezas son enchufes con stub (marcadas abajo). La suite automática cubre el núcleo, el verificador y la API; la página se prueba aparte, en un navegador real.
 
 ## La pregunta que ordena todo
 
@@ -15,7 +15,7 @@ La dueña del registro es a la vez quien custodia y parte interesada. La primera
 | "La foto es de otro lado" | Hash del original + EXIF aparte | Dónde y cuándo se tomó. El EXIF se puede editar |
 | "El GPS dice que estabas en otro lugar" | Lugar declarado como dato principal; ubicación del dispositivo y GPS del EXIF guardados crudos, `verified: false`, y mostrados como DISCREPANCIA si difieren | Nada: el dato del dispositivo nunca se usa para concluir dónde estuvo nadie |
 | "Atribuiste a la medida algo que fue por otro motivo" | Atribución de vocabulario cerrado, `indeterminado` por defecto y nunca inferido; el vínculo con la medida se deriva de la atribución y el verificador comprueba que se correspondan | Que la atribución elegida sea la correcta: eso lo juzga quien lee |
-| "Cargaste los días que te convenían" | `period.closed`: parte negativo firmado y fechado por período | Lo que no se registró nunca |
+| "Cargaste los días que te convenían" | `period.closed`: parte negativo fechado por período, que se niega si ya hay hechos adentro; si aparecen después, el verificador lo avisa | Lo que no se registró nunca |
 | "Esto lo escribiste todo junto en diciembre" | `backfill.opened` / `backfill.closed` declaran el bloque retrospectivo, su período y sus fuentes; `retrospective_days` queda a la vista por entrada | Que la fecha declarada sea cierta: eso lo sostiene el comprobante, no la cadena |
 | "La medida no regía ese día" | `valid_from` / `valid_until` en la medida; cada evento atribuido al transporte guarda `measure_in_force` | Nada más: es una comprobación de fechas |
 | "Inflaste lo que perdiste" | Eventos perdidos y gastos sólo por carga manual, uno por uno, con motivo; corrección y retiro como eventos nuevos; montos como texto decimal | Que lo declarado sea verdad; sí muestra cuándo se registró y si se cambió |
@@ -100,16 +100,17 @@ No reutilicé código de **cronos, velo ni annaconda** en esta versión: el patr
 
 ## Stubs y pendientes (en orden de valor)
 
-1. **Anclaje real**: elegir TSA (o varias) y correr `anchor_head_rfc3161` una vez por día. Mandar el hash a un tercero es una decisión tuya, por eso no corre solo.
+1. **Anclaje programado**: `anchor_head_rfc3161` funciona; falta elegir TSA (o varias), decidir la frecuencia y validar la firma con `openssl ts -verify`. Mandar el hash a un tercero es una decisión tuya, por eso no corre solo.
 2. **Credencial de la dueña**: hoy es un Bearer guardado en el navegador. Pasar a passkey (WebAuthn).
 3. **Cifrado en reposo** de `blobs/` y la base, con el vault de continuum.
 4. **Mail real**: `OutboxMailer` sólo escribe a una carpeta. Falta el adaptador SMTP.
-5. **Archivos sin señal**: la cola offline guarda viajes, eventos perdidos y gastos; fotos, grabaciones y comprobantes todavía se suben sólo con señal (pasar la cola a IndexedDB con el archivo). Grabaciones grandes: hoy el servidor acepta hasta 200 MB en memoria; falta escritura en streaming a disco.
-6. **Catálogo de líneas e internos** (`line_catalog_check`): hoy texto libre, declarado como tal.
-7. **OpenTimestamps**: enchufe vacío.
-8. **Transcripción**: `WhisperCLIAdapter` listo; instalar Whisper y elegir modelo es tuyo.
-9. **Ingreso masivo** del expediente: una CLI que recorra una carpeta de `.eml`, PDF y audios.
-10. **Export del índice a PDF**: reutilizar el generador de RECEIPT.
+5. **HTTPS para usarla desde el teléfono**: el service worker, la ubicación y `crypto.randomUUID` exigen contexto seguro. En `localhost` anda; por `http` en la red local, no. Detrás de un proxy propio, `MERMA_TRUST_PROXY=1` hace que el tope de pedidos de link use la última dirección de `X-Forwarded-For`; sin eso el encabezado se ignora.
+6. **Archivos sin señal**: la cola offline guarda viajes, eventos perdidos y gastos; fotos, grabaciones y comprobantes todavía se suben sólo con señal (pasar la cola a IndexedDB con el archivo). Grabaciones grandes: hoy el servidor acepta hasta 200 MB en memoria; falta escritura en streaming a disco.
+7. **Catálogo de líneas e internos** (`line_catalog_check`): hoy texto libre, declarado como tal.
+8. **OpenTimestamps**: enchufe vacío.
+9. **Transcripción**: `WhisperCLIAdapter` listo; instalar Whisper y elegir modelo es tuyo.
+10. **Ingreso masivo** del expediente: una CLI que recorra una carpeta de `.eml`, PDF y audios.
+11. **Export del índice a PDF**: reutilizar el generador de RECEIPT.
 
 ## Decisiones por defecto (a confirmar)
 

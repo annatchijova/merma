@@ -87,15 +87,15 @@ class ParteNegativo(unittest.TestCase):
         self.s = fabrica.store()
 
     def test_cierra_un_periodo(self):
-        e = registro.close_period(self.s, "duena", period_from="2026-12-01T00:00:00-03:00",
-                                  period_to="2026-12-07T23:59:59-03:00")
+        e = registro.close_period(self.s, "duena", period_from="2025-12-01T00:00:00-03:00",
+                                  period_to="2025-12-07T23:59:59-03:00")
         self.assertEqual(e.event_type, "period.closed")
         self.assertEqual(len(registro.current_records(self.s)["periods_closed"]), 1)
 
     def test_periodo_invertido_se_rechaza(self):
         with self.assertRaises(ValueError):
-            registro.close_period(self.s, "duena", period_from="2026-12-07T00:00:00-03:00",
-                                  period_to="2026-12-01T00:00:00-03:00")
+            registro.close_period(self.s, "duena", period_from="2025-12-07T00:00:00-03:00",
+                                  period_to="2025-12-01T00:00:00-03:00")
 
 
 class CargaRetrospectiva(unittest.TestCase):

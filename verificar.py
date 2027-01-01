@@ -155,6 +155,28 @@ def read_token(data):
         return None
 
 
+# Campo que lleva la fecha declarada de cada tipo de hecho.
+DATED = {"trip.recorded": "declared_at", "missed.recorded": "planned_at",
+         "expense.recorded": "spent_at"}
+
+
+def _dict(v) -> dict:
+    return v if isinstance(v, dict) else {}
+
+
+def _utc(v) -> str:
+    u = _dict(v).get("utc")
+    return u if isinstance(u, str) else ""
+
+
+def in_force(measure, when: str):
+    """Regia la medida en esa fecha? None si no se declaro ventana."""
+    vf, vu = _utc(_dict(measure).get("valid_from")), _utc(_dict(measure).get("valid_until"))
+    if not vf and not vu:
+        return None
+    return not ((vf and when < vf) or (vu and when > vu))
+
+
 def is_hex64(v) -> bool:
     return isinstance(v, str) and len(v) == 64 and all(c in "0123456789abcdef" for c in v)
 
@@ -171,6 +193,9 @@ def verify(bundle: dict, key: bytes | None = None, blobs: Path | None = None) ->
     by_hash: dict[str, dict] = {}
     by_seq: dict[int, str] = {}
     docs, cits, attached, tokens = set(), set(), set(), set()
+    missed: dict[str, dict] = {}            # estado vigente de cada evento perdido
+    dated: dict[str, tuple[int, str]] = {}  # fecha declarada vigente de cada hecho
+    negatives: list[tuple[int, str, str]] = []
 
     for i, item in enumerate(entries):
         env = item.get("envelope") or {}
@@ -248,21 +273,46 @@ def verify(bundle: dict, key: bytes | None = None, blobs: Path | None = None) ->
                 errors.append(f"{w}: confianza fuera del vocabulario cerrado.")
             if "date_source" in body and body["date_source"] not in DATE_SOURCES:
                 errors.append(f"{w}: fuente de la fecha fuera del vocabulario cerrado.")
-        if et == "missed.recorded":
+        if et == "missed.recorded" or (et == "record.corrected" and p.get("target") in missed):
             # El vinculo con la medida es derivado de la atribucion: si no es
             # 'transporte' no puede haber vinculo, y si lo es tiene que haberlo.
-            linked = p.get("attribution") == "transporte"
-            if linked != bool(p.get("measure_hash")):
+            # Se comprueba sobre el estado vigente, tambien despues de corregir.
+            st = dict(p) if et == "missed.recorded" else {**missed[p["target"]], **_dict(p.get("changes"))}
+            missed[claimed if et == "missed.recorded" else p["target"]] = st
+            linked = st.get("attribution") == "transporte"
+            if linked != bool(st.get("measure_hash")):
                 errors.append(f"{w}: el vinculo con la medida no se corresponde "
                               f"con la atribucion declarada.")
+            elif linked:
+                m = by_hash.get(st["measure_hash"])
+                if m is None or m.get("event_type") != "measure.configured":
+                    errors.append(f"{w}: se vincula a una medida que no existe antes.")
+                elif st.get("measure_in_force") != in_force(m["payload"], _utc(st.get("planned_at"))):
+                    errors.append(f"{w}: la vigencia declarada no se corresponde con las "
+                                  f"fechas de la medida.")
+        # --- fechas declaradas vigentes ---
+        if et in DATED:
+            dated[claimed] = (i, _utc(p.get(DATED[et])))
+        elif et in ("trip.corrected", "record.corrected"):
+            tgt_hash = p.get("trip_id") or p.get("target")
+            for f in DATED.values():
+                if tgt_hash in dated and f in _dict(p.get("changes")):
+                    dated[tgt_hash] = (dated[tgt_hash][0], _utc(p["changes"][f]))
+        elif et in ("trip.retracted", "record.retracted"):
+            dated.pop(p.get("trip_id") or p.get("target"), None)
+        if et == "period.closed":
+            negatives.append((i, _utc(p.get("period_from")), _utc(p.get("period_to"))))
         if et == "backfill.closed":
             tgt = by_hash.get(p.get("opened"))
             if tgt is None or tgt.get("event_type") != "backfill.opened":
                 errors.append(f"{w}: cierra una carga retrospectiva que no existe antes.")
-        if et == "missed.recorded":
-            if p.get("measure_hash") and (p["measure_hash"] not in by_hash or
-                                          by_hash[p["measure_hash"]]["event_type"] != "measure.configured"):
-                errors.append(f"{w}: se vincula a una medida que no existe antes.")
+            else:
+                lo, hi = (_utc(tgt["payload"].get(k)) for k in ("period_from", "period_to"))
+                block = [d for s_, d in dated.values() if s_ > tgt.get("seq", 0)]
+                inside = sum(1 for d in block if lo <= d <= hi)
+                if (p.get("entries"), p.get("outside_period")) != (inside, len(block) - inside):
+                    errors.append(f"{w}: la cuenta de la carga retrospectiva no coincide "
+                                  f"con lo cargado.")
         if et in ("missed.recorded", "expense.recorded", "record.corrected"):
             body = p.get("changes") if et == "record.corrected" else p
             body = body if isinstance(body, dict) else {}
@@ -282,6 +332,12 @@ def verify(bundle: dict, key: bytes | None = None, blobs: Path | None = None) ->
         if claimed:
             by_hash[claimed] = env
             by_seq[i] = claimed
+
+    for seq, lo, hi in negatives:
+        n = sum(1 for _, d in dated.values() if lo <= d <= hi)
+        if n:
+            warnings.append(f"seq {seq}: un parte negativo afirma que no hubo nada, y hay "
+                            f"{n} hechos vigentes con fecha en ese periodo.")
 
     head = bundle.get("head") or {}
     if entries and head.get("entry_hash") != prev:
@@ -317,6 +373,8 @@ def verify(bundle: dict, key: bytes | None = None, blobs: Path | None = None) ->
                         errors.append(f"El token de anclaje {sha} sella otro digest.")
                     elif not tok["sha256"]:
                         errors.append(f"El token de anclaje {sha} no declara SHA-256.")
+                    elif p.get("nonce") is not None and str(tok["nonce"]) != p["nonce"]:
+                        errors.append(f"El token de anclaje {sha} no responde al nonce registrado.")
                     else:
                         declared = p.get("gen_time_declarado_por_la_tsa")
                         if declared and declared != tok["gen_time"]:

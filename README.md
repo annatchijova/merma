@@ -33,7 +33,7 @@ va a ser sobre un viaje: va a ser **"esto se pudo escribir después"**.
 | "La hora la puso usted" | Tres tiempos separados y visibles | El reloj del dispositivo; sólo muestra coherencia |
 | "Cargó los días que le convenían" | Parte negativo firmado por período | Lo que no se registró nunca |
 | "Infló lo que perdió" | Atribución de vocabulario cerrado, verificable | Que lo declarado sea cierto |
-| "No pudo ir por otra cosa" | Cruce geométrico del destino contra las trazas | La intención de nadie |
+| "No pudo ir por otra cosa" | Cruce geométrico del destino contra las trazas (pendiente) | La intención de nadie |
 
 ## Por qué el código es público
 
@@ -49,9 +49,10 @@ permitido sin pedir nada. Usarlo para llevar registros propios, no. Ver
 
 ## Estado
 
-Núcleo funcionando, **76 pruebas en verde**. Cadena SHA-256 sobre JSON
+Núcleo funcionando, **109 pruebas en verde**. Cadena SHA-256 sobre JSON
 canónico con HMAC, almacén append-only, adjuntos por contenido, exportación
-con verificador independiente, y la web local para cargar.
+con verificador independiente, anclaje externo RFC 3161, y la web local para
+cargar, con cola para cuando no hay señal.
 
 Buena parte del núcleo viene de un esqueleto previo propio y se conservó tal
 cual. Lo que MERMA cambia es el registro de la medida, donde el default
@@ -59,18 +60,18 @@ importaba más que el código: la atribución pasó de una casilla «vinculado a
 medida» marcada por defecto a un vocabulario cerrado que arranca en
 `indeterminado` y que el verificador independiente comprueba.
 
-Falta el anclaje temporal externo, que es lo que prueba desde cuándo existe la
-cadena. Mientras no esté, el verificador lo dice en cada corrida. Ver los
-pendientes en [docs/ESQUEMA.md](docs/ESQUEMA.md) y el modelo de amenazas en
+El anclaje temporal externo, que es lo que prueba desde cuándo existe la
+cadena, funciona pero todavía se corre a mano, y la firma de la autoridad de
+sellado se valida aparte. Si una cadena no tiene ningún anclaje, el verificador
+lo dice en cada corrida. Ver los pendientes en [docs/ESQUEMA.md](docs/ESQUEMA.md) y el modelo de amenazas en
 [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
-Dato ya computado y sellado, desde
+El cálculo geométrico vive aparte, en
 [perimetro-reproducible](https://github.com/annatchijova/perimetro-reproducible):
-para un radio de 500 m, **26 designaciones de línea** tienen traza adentro,
-diez de ellas a **1 metro**. Tres de esas designaciones (5, 8 y 86) comparten
-entre el 96% y el 100% del corredor, porque las fuentes oficiales son
-anteriores a su fusión: el informe cuenta designaciones y corredores por
-separado, en vez de elegir el número que más conviene.
+dado un punto y un radio, informa qué líneas de colectivo tienen traza adentro
+y a qué distancia mínima. Cuenta designaciones y corredores por separado, en
+vez de elegir el número que más conviene. MERMA todavía no lo incorpora a la
+cadena.
 
 ## Datos de terceros
 

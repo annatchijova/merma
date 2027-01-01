@@ -111,6 +111,12 @@ class TopeDePedidos(unittest.TestCase):
             self.app.login_allowed("m:uno", web.LOGIN_MAX_PER_EMAIL)
         self.assertTrue(self.app.login_allowed("m:dos", web.LOGIN_MAX_PER_EMAIL))
 
+    def test_un_encabezado_inventado_no_evade_el_tope(self):
+        self.assertEqual(self.app.client_of("198.51.100.1, 198.51.100.2", "127.0.0.1"), "127.0.0.1")
+        self.app.trust_proxy = True
+        self.assertEqual(self.app.client_of("inventado, 198.51.100.2", "127.0.0.1"), "198.51.100.2")
+        self.assertEqual(self.app.client_of(None, "127.0.0.1"), "127.0.0.1")
+
     def test_el_tope_no_toca_la_cadena(self):
         antes = self.app.store.head()[0]
         for _ in range(50):

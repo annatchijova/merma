@@ -1,5 +1,5 @@
 // Deja la app abierta sin señal. Nunca cachea la API: los datos siempre van al servidor.
-const C = "merma-v2", ARCH = ["/", "/static/app.js", "/static/style.css"];
+const C = "merma-v3", ARCH = ["/", "/static/app.js", "/static/style.css"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(C).then((c) => c.addAll(ARCH))));
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
